@@ -52,7 +52,7 @@ const StoriesView = ({
   const [isLoadingStory, setIsLoadingStory] = useState(false);
   const [storyError, setStoryError] = useState(null);
   const navigate = useNavigate();
-  const { getGoogleDriveToken } = useAuth();
+  const { getGoogleDriveToken, driveUserEmail } = useAuth();
 
   const {
     isRecording,
@@ -70,6 +70,20 @@ const StoriesView = ({
     try {
       if (recorderState === "idle") {
         if (audioUrl) clearRecording();
+
+        // If Drive is already linked and token expired, pre-refresh seamlessly on this user click
+        const savedEmail = localStorage.getItem('driveUserEmail') || driveUserEmail;
+        const cachedExpiry = localStorage.getItem('driveTokenExpiry');
+        const isExpired = !cachedExpiry || Date.now() >= parseInt(cachedExpiry, 10);
+
+        if (savedEmail && isExpired) {
+          try {
+            await getGoogleDriveToken(false);
+          } catch (err) {
+            console.warn("Pre-flight Drive token check skipped:", err);
+          }
+        }
+
         await startRecording();
       } else if (recorderState === "paused") {
         resumeRecording();
@@ -98,23 +112,37 @@ const StoriesView = ({
     
     if (audioBlob) {
       try {
-        toast.loading("Requesting Drive permission...", { id: 'driveUpload' });
-        let token = await getGoogleDriveToken();
+        const cachedExpiry = localStorage.getItem('driveTokenExpiry');
+        const isTokenFresh = cachedExpiry && Date.now() < parseInt(cachedExpiry, 10);
+
+        if (!isTokenFresh) {
+          toast.loading("Connecting to Google Drive...", { id: 'driveUpload' });
+        } else {
+          toast.loading("Uploading to Google Drive...", { id: 'driveUpload' });
+        }
+
+        let token = await getGoogleDriveToken(false);
         
         toast.loading("Uploading to Google Drive...", { id: 'driveUpload' });
         const fileName = `Story_${story?.title || 'Practice'}_${new Date().toISOString().slice(0,10)}.webm`;
         try {
           await uploadToGoogleDrive(audioBlob, fileName, token);
         } catch (retryErr) {
-          console.warn("Retrying Google Drive upload with fresh token/account selection...", retryErr);
-          token = await getGoogleDriveToken(true);
+          console.warn("Retrying Google Drive upload with fresh token...", retryErr);
+          localStorage.removeItem('driveToken');
+          localStorage.removeItem('driveTokenExpiry');
+          token = await getGoogleDriveToken(false);
           await uploadToGoogleDrive(audioBlob, fileName, token);
         }
         
         toast.success("Successfully saved to Google Drive!", { id: 'driveUpload' });
       } catch (error) {
         console.error("Drive upload failed:", error);
-        toast.error(error.message || "Failed to upload to Google Drive.", { id: 'driveUpload' });
+        if (error.code === 'auth/popup-closed-by-user') {
+          toast.error("Drive upload cancelled.", { id: 'driveUpload' });
+        } else {
+          toast.error(error.message || "Failed to upload to Google Drive.", { id: 'driveUpload' });
+        }
       }
     }
   };

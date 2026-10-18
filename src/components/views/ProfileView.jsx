@@ -192,8 +192,8 @@ const ProfileView = ({ user, records, onLogout, userSettings = {}, updateUserSet
                 <div className="flex flex-col">
                   <span className="font-bold text-xs text-sky-700 dark:text-sky-300">Google Drive Storage</span>
                   <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                    {driveToken 
-                      ? `Linked to ${driveUserEmail || 'Google Drive'} (Click to switch)` 
+                    {(driveUserEmail || localStorage.getItem('driveUserEmail')) 
+                      ? `Linked to ${driveUserEmail || localStorage.getItem('driveUserEmail')} (Click to switch)` 
                       : "Connect / Choose Gmail Account"}
                   </span>
                 </div>

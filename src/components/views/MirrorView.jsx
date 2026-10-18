@@ -17,6 +17,23 @@ import toast from "react-hot-toast";
 import { useAuth } from "../../contexts/AuthContext";
 import { uploadToGoogleDrive } from "../../lib/googleDrive";
 
+const getSupportedVideoMimeType = () => {
+  if (typeof MediaRecorder === 'undefined') return '';
+  const candidateTypes = [
+    'video/webm;codecs=vp9,opus',
+    'video/webm;codecs=vp8,opus',
+    'video/webm',
+    'video/mp4;codecs=avc1,mp4a.40.2',
+    'video/mp4'
+  ];
+  for (const type of candidateTypes) {
+    if (MediaRecorder.isTypeSupported(type)) {
+      return type;
+    }
+  }
+  return '';
+};
+
 export default function MirrorView() {
   const navigate = useNavigate();
   const videoRef = useRef(null);
@@ -25,22 +42,17 @@ export default function MirrorView() {
   const [error, setError] = useState("");
   const [isRecording, setIsRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
-  const { getGoogleDriveToken } = useAuth();
+  const { getGoogleDriveToken, driveUserEmail } = useAuth();
 
   const mediaRecorderRef = useRef(null);
-  const audioChunksRef = useRef([]);
-  const videoStreamRef = useRef(null);
-  const audioStreamRef = useRef(null);
+  const recordedChunksRef = useRef([]);
+  const mediaStreamRef = useRef(null);
   const timerIntervalRef = useRef(null);
 
   const stopCamera = useCallback(() => {
-    if (videoStreamRef.current) {
-      videoStreamRef.current.getTracks().forEach((track) => track.stop());
-      videoStreamRef.current = null;
-    }
-    if (audioStreamRef.current) {
-      audioStreamRef.current.getTracks().forEach((track) => track.stop());
-      audioStreamRef.current = null;
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
     }
     if (videoRef.current) {
       videoRef.current.srcObject = null;
@@ -61,51 +73,77 @@ export default function MirrorView() {
     try {
       stopCamera();
 
-      const videoStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user" },
-        audio: false,
-      });
-      videoStreamRef.current = videoStream;
-
-      const audioStream = await navigator.mediaDevices.getUserMedia({
-        audio: true,
-      });
-      audioStreamRef.current = audioStream;
+      // Request both video and audio in a single stream for synchronized video recording
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: true,
+        });
+      } catch (firstErr) {
+        // Fallback to basic constraints if resolution constraints fail
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: true,
+        });
+      }
+      mediaStreamRef.current = stream;
 
       if (videoRef.current) {
-        videoRef.current.srcObject = videoStream;
+        videoRef.current.srcObject = stream;
       }
 
-      mediaRecorderRef.current = new MediaRecorder(audioStream, { mimeType: 'audio/webm' });
+      const mimeType = getSupportedVideoMimeType();
+      const recorderOptions = mimeType ? { mimeType } : undefined;
+      mediaRecorderRef.current = new MediaRecorder(stream, recorderOptions);
+
       mediaRecorderRef.current.ondataavailable = (event) => {
         if (event.data.size > 0) {
-          audioChunksRef.current.push(event.data);
+          recordedChunksRef.current.push(event.data);
         }
       };
+
       mediaRecorderRef.current.onstop = async () => {
-        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
-        audioChunksRef.current = [];
+        const videoMime = mimeType || 'video/webm';
+        const videoBlob = new Blob(recordedChunksRef.current, { type: videoMime });
+        recordedChunksRef.current = [];
         
+        // Stop camera immediately for clean UX
+        stopCamera();
+
         try {
-          toast.loading("Requesting Drive permission...", { id: 'driveUpload' });
-          let token = await getGoogleDriveToken();
+          const cachedExpiry = localStorage.getItem('driveTokenExpiry');
+          const isTokenFresh = cachedExpiry && Date.now() < parseInt(cachedExpiry, 10);
+
+          if (!isTokenFresh) {
+            toast.loading("Connecting to Google Drive...", { id: 'driveUpload' });
+          } else {
+            toast.loading("Uploading video to Google Drive...", { id: 'driveUpload' });
+          }
+
+          let token = await getGoogleDriveToken(false);
           
-          toast.loading("Uploading to Google Drive...", { id: 'driveUpload' });
-          const fileName = `Mirror_Practice_${new Date().toISOString().slice(0,10)}.webm`;
+          toast.loading("Uploading video to Google Drive...", { id: 'driveUpload' });
+          const ext = videoMime.includes('mp4') ? 'mp4' : 'webm';
+          const fileName = `Mirror_Practice_${new Date().toISOString().slice(0,10)}_${Date.now()}.${ext}`;
           try {
-            await uploadToGoogleDrive(audioBlob, fileName, token);
+            await uploadToGoogleDrive(videoBlob, fileName, token);
           } catch (retryErr) {
-            console.warn("Retrying Drive upload with fresh account...", retryErr);
-            token = await getGoogleDriveToken(true);
-            await uploadToGoogleDrive(audioBlob, fileName, token);
+            console.warn("Retrying Drive video upload with fresh token...", retryErr);
+            localStorage.removeItem('driveToken');
+            localStorage.removeItem('driveTokenExpiry');
+            token = await getGoogleDriveToken(false);
+            await uploadToGoogleDrive(videoBlob, fileName, token);
           }
           
-          toast.success("Saved to Google Drive!", { id: 'driveUpload' });
+          toast.success("Practice video saved to Google Drive!", { id: 'driveUpload' });
         } catch (error) {
           console.error("Drive upload failed:", error);
-          toast.error(error.message || "Failed to upload to Google Drive.", { id: 'driveUpload' });
-        } finally {
-          stopCamera();
+          if (error.code === 'auth/popup-closed-by-user') {
+            toast.error("Drive upload cancelled.", { id: 'driveUpload' });
+          } else {
+            toast.error(error.message || "Failed to upload video to Google Drive.", { id: 'driveUpload' });
+          }
         }
       };
 
@@ -140,23 +178,36 @@ export default function MirrorView() {
     }
   }, [isRecording]);
 
-  const handleToggleRecording = () => {
+  const handleToggleRecording = async () => {
     if (isRecording) {
       if (mediaRecorderRef.current && mediaRecorderRef.current.state === "recording") {
         mediaRecorderRef.current.stop();
       }
       setIsRecording(false);
     } else {
+      // If Drive is already linked and token expired, pre-refresh seamlessly on this user click
+      const savedEmail = localStorage.getItem('driveUserEmail') || driveUserEmail;
+      const cachedExpiry = localStorage.getItem('driveTokenExpiry');
+      const isExpired = !cachedExpiry || Date.now() >= parseInt(cachedExpiry, 10);
+
+      if (savedEmail && isExpired) {
+        try {
+          await getGoogleDriveToken(false);
+        } catch (err) {
+          console.warn("Pre-flight Drive token check skipped:", err);
+        }
+      }
+
       if (!isCameraActive) {
         startCamera().then(() => {
-          audioChunksRef.current = [];
+          recordedChunksRef.current = [];
           if (mediaRecorderRef.current) {
             mediaRecorderRef.current.start();
             setIsRecording(true);
           }
         });
       } else {
-        audioChunksRef.current = [];
+        recordedChunksRef.current = [];
         if (mediaRecorderRef.current) {
           mediaRecorderRef.current.start();
           setIsRecording(true);

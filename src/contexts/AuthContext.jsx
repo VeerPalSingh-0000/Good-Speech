@@ -1,4 +1,4 @@
-import React, { useContext, useState, useEffect } from 'react';
+import React, { useContext, useState, useEffect, useCallback } from 'react';
 import { auth, driveAuth } from '../lib/firebase';
 import { 
   onAuthStateChanged, 
@@ -24,37 +24,52 @@ export function AuthProvider({ children }) {
   const [driveUserEmail, setDriveUserEmail] = useState(() => localStorage.getItem('driveUserEmail') || null);
   const [driveTokenExpiry, setDriveTokenExpiry] = useState(() => localStorage.getItem('driveTokenExpiry') || null);
 
-  function signup(email, password) {
+  const signup = useCallback((email, password) => {
     return createUserWithEmailAndPassword(auth, email, password);
-  }
+  }, []);
 
-  function login(email, password) {
+  const login = useCallback((email, password) => {
     return signInWithEmailAndPassword(auth, email, password);
-  }
+  }, []);
   
-  function loginWithGoogle() {
+  const loginWithGoogle = useCallback(() => {
     const provider = new GoogleAuthProvider();
     return signInWithPopup(auth, provider);
-  }
+  }, []);
 
-  async function getGoogleDriveToken(forceSelectAccount = false) {
-    if (!forceSelectAccount && driveToken && driveTokenExpiry && Date.now() < parseInt(driveTokenExpiry, 10)) {
-      return driveToken;
+  const getGoogleDriveToken = useCallback(async (forceSelectAccount = false) => {
+    const cachedToken = localStorage.getItem('driveToken') || driveToken;
+    const cachedExpiry = localStorage.getItem('driveTokenExpiry') || driveTokenExpiry;
+    const savedEmail = localStorage.getItem('driveUserEmail') || driveUserEmail || driveAuth.currentUser?.email || currentUser?.email;
+
+    // Fast path: if token is cached and not expired, return immediately without opening any popup
+    if (!forceSelectAccount && cachedToken && cachedExpiry && Date.now() < parseInt(cachedExpiry, 10)) {
+      return cachedToken;
     }
+
     const provider = new GoogleAuthProvider();
     provider.addScope('https://www.googleapis.com/auth/drive.file');
-    // Only prompt account chooser if explicitly requested
+
+    const customParams = {};
     if (forceSelectAccount) {
-      provider.setCustomParameters({
-        prompt: 'select_account'
-      });
+      customParams.prompt = 'select_account';
+    } else {
+      // Providing login_hint tells Google which account to use so it does NOT ask to choose an account
+      if (savedEmail) {
+        customParams.login_hint = savedEmail;
+      }
+      // include_granted_scopes ensures previously approved Drive permission is used without re-prompting consent
+      customParams.include_granted_scopes = 'true';
     }
+
+    provider.setCustomParameters(customParams);
+
     // Use secondary driveAuth so primary app currentUser (X@gmail.com) is NEVER altered or logged out
     const result = await signInWithPopup(driveAuth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (credential?.accessToken) {
       const token = credential.accessToken;
-      const email = result.user?.email;
+      const email = result.user?.email || savedEmail;
       const expiry = (Date.now() + 55 * 60 * 1000).toString();
 
       setDriveToken(token);
@@ -70,9 +85,9 @@ export function AuthProvider({ children }) {
       return token;
     }
     throw new Error("Could not obtain Google Drive access token.");
-  }
+  }, [driveToken, driveTokenExpiry, driveUserEmail, currentUser]);
 
-  async function switchGoogleDriveAccount() {
+  const switchGoogleDriveAccount = useCallback(async () => {
     setDriveToken(null);
     setDriveUserEmail(null);
     setDriveTokenExpiry(null);
@@ -80,19 +95,18 @@ export function AuthProvider({ children }) {
     localStorage.removeItem('driveUserEmail');
     localStorage.removeItem('driveTokenExpiry');
     return await getGoogleDriveToken(true);
-  }
+  }, [getGoogleDriveToken]);
 
-  function logout() {
+  const logout = useCallback(() => {
     setDriveToken(null);
-    setDriveUserEmail(null);
     setDriveTokenExpiry(null);
     localStorage.removeItem('driveToken');
-    localStorage.removeItem('driveUserEmail');
     localStorage.removeItem('driveTokenExpiry');
+    // Note: Retain driveUserEmail in localStorage so re-logging in keeps the Drive association
     return signOut(auth);
-  }
+  }, []);
 
-  function updateUserProfile(name) {
+  const updateUserProfile = useCallback((name) => {
     if (auth.currentUser) {
       return updateProfile(auth.currentUser, {
         displayName: name,
@@ -100,11 +114,21 @@ export function AuthProvider({ children }) {
     }
     // Return a resolved promise if there's no user to avoid errors
     return Promise.resolve();
-  }
+  }, []);
 
-  function resetPassword(email) {
+  const resetPassword = useCallback((email) => {
     return sendPasswordResetEmail(auth, email);
-  }
+  }, []);
+
+  const isDriveTokenValid = useCallback(() => {
+    const cachedToken = localStorage.getItem('driveToken') || driveToken;
+    const cachedExpiry = localStorage.getItem('driveTokenExpiry') || driveTokenExpiry;
+    return !!(cachedToken && cachedExpiry && Date.now() < parseInt(cachedExpiry, 10));
+  }, [driveToken, driveTokenExpiry]);
+
+  const isDriveConnected = useCallback(() => {
+    return !!(localStorage.getItem('driveUserEmail') || driveUserEmail || driveAuth.currentUser?.email);
+  }, [driveUserEmail]);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, user => {
@@ -125,6 +149,8 @@ export function AuthProvider({ children }) {
     loginWithGoogle,
     getGoogleDriveToken,
     switchGoogleDriveAccount,
+    isDriveTokenValid,
+    isDriveConnected,
     logout,
     updateUserProfile,
     resetPassword
@@ -137,3 +163,4 @@ export function AuthProvider({ children }) {
     </AuthContext.Provider>
   );
 }
+
