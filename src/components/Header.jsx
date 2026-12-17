@@ -12,7 +12,6 @@ const VIEW_TITLES = {
   breathing: 'Breathing',
   twisters: 'Tongue Twisters',
   mirror: 'Mirror',
-  records: 'My records',
   history: 'Analytics',
   learn: 'Learn',
   profile: 'Profile',
@@ -49,8 +48,8 @@ const Header = ({ user, onLogout, currentView, setCurrentView }) => {
   const pageTitle = getPageTitle(currentView);
 
   return (
-    <header className="app-shell-chrome sticky top-0 z-40 w-full bg-bg/95 backdrop-blur-sm border-b border-border transition-opacity duration-300">
-      <div className="max-w-[1120px] mx-auto px-4 lg:px-8 h-14 lg:h-16 flex items-center justify-between gap-3">
+    <header className="app-shell-chrome sticky top-0 z-40 w-full bg-bg/95 backdrop-blur-sm border-b border-border transition-opacity duration-300 px-4 lg:px-8">
+      <div className="max-w-[1120px] mx-auto h-14 lg:h-16 flex items-center justify-between gap-3">
         {/* Mobile Brand */}
         <button
           type="button"

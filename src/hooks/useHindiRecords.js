@@ -5,10 +5,8 @@ import { useState, useEffect, useCallback } from "react";
 import {
   addResult,
   subscribeToResults,
-  deleteResult,
   subscribeToBookmarks,
   saveBookmarks,
-  uploadAudio,
 } from "../lib/firestore";
 
 export const useHindiRecords = (user, showNotification) => {
@@ -162,18 +160,12 @@ export const useHindiRecords = (user, showNotification) => {
   );
 
   const saveToFirebase = useCallback(
-    async (type, data, audioBlob = null) => {
+    async (type, data) => {
       if (user?.uid) {
         try {
           const updatedData = { ...data };
-          if (type === "varnmala" && "audioUrl" in updatedData) {
+          if ("audioUrl" in updatedData) {
             delete updatedData.audioUrl;
-          }
-          if (audioBlob && type !== "varnmala") {
-            const audioUrl = await uploadAudio(user.uid, type, audioBlob);
-            if (audioUrl) {
-              updatedData.audioUrl = audioUrl;
-            }
           }
           await addResult(user.uid, type, updatedData);
         } catch (error) {
@@ -185,26 +177,10 @@ export const useHindiRecords = (user, showNotification) => {
     [user, showNotification],
   );
 
-  const deleteRecordFromFirebase = useCallback(
-    async (recordId) => {
-      if (user?.uid && recordId) {
-        try {
-          await deleteResult(recordId);
-          showNotification("रिकॉर्ड हटा दिया गया", "success");
-        } catch (error) {
-          showNotification("रिकॉर्ड हटाने में त्रुटि", "error");
-          console.error("Error deleting record:", error);
-        }
-      }
-    },
-    [user, showNotification],
-  );
-
   return {
     records,
     isLoading,
     saveToFirebase,
-    deleteRecord: deleteRecordFromFirebase,
     storyBookmarks,
     lineBookmarks,
     toggleStoryBookmark,

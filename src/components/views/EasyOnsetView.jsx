@@ -11,6 +11,7 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { getFilteredItems, generateRandomProceduralItem } from '../../data/easyOnsetData';
+import { speakClearFemale } from '../../utilities/speechTTS';
 import BackButton from '../ui/BackButton';
 import Card from '../ui/Card';
 import Button from '../ui/Button';
@@ -130,14 +131,12 @@ const EasyOnsetView = ({ showNotification }) => {
     }
   };
 
-  const speakText = (text, lang) => {
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.rate = 0.72;
-      utterance.lang = lang === 'hi' ? 'hi-IN' : 'en-US';
-      window.speechSynthesis.speak(utterance);
-    }
+  const speakText = (text, lang, rate = 0.85) => {
+    speakClearFemale(text, {
+      lang: lang === 'hi' ? 'hi-IN' : 'en-US',
+      rate,
+      pitch: 1.05,
+    });
   };
 
   const formatDuration = (sec) => {
@@ -264,7 +263,7 @@ const EasyOnsetView = ({ showNotification }) => {
                       lang={currentItem.lang === 'hi' ? 'hi' : 'en'}
                       onClick={() => {
                         setActiveWordIdx(idx);
-                        speakText(w.stretched, currentItem.lang);
+                        speakText(w.text, currentItem.lang, 0.78);
                       }}
                       className={`px-5 py-4 rounded-tile border transition cursor-pointer flex flex-col items-center min-w-[120px] ${
                         isSelected

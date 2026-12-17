@@ -4,6 +4,7 @@ import React, { memo, useMemo, useCallback, useEffect, useState } from 'react';
 import { Mic, Pause, Check, Volume2 } from 'lucide-react';
 import { formatTime } from '../../utilities/helpers';
 import { useSpeechRecognition } from '../../hooks/useSpeechRecognition';
+import { speakClearFemale, stopSpeaking } from '../../utilities/speechTTS';
 import ExercisesView from './ExercisesView';
 import BackButton from '../ui/BackButton';
 import Card from '../ui/Card';
@@ -28,30 +29,22 @@ const VARNMALA_DATA = {
 const TOTAL_LETTERS =
   VARNMALA_DATA.swar.length + VARNMALA_DATA.vyanjan.length + VARNMALA_DATA.sanyukt.length;
 
-const speakHindiLetter = (char) => {
-  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(char);
-    utterance.lang = 'hi-IN';
-    utterance.rate = 0.75;
-    window.speechSynthesis.speak(utterance);
-  }
-};
-
-const LetterTile = memo(({ char, isSpoken, onSpeak }) => (
+const LetterTile = memo(({ char, isSpoken, isSpeaking, onSpeak }) => (
   <button
     type="button"
     lang="hi"
     onClick={() => onSpeak(char)}
     aria-label={`Hindi letter ${char}${isSpoken ? ', spoken' : ''}. Tap to hear`}
     className={`relative w-14 h-14 rounded-tile border flex items-center justify-center text-[24px] font-semibold font-display leading-[1.3] transition cursor-pointer ${
-      isSpoken
-        ? 'bg-success-soft text-success border-success/40'
-        : 'bg-surface text-text border-border hover:border-primary/40 hover:bg-surface-soft'
+      isSpeaking
+        ? 'bg-primary text-white border-primary ring-4 ring-primary-soft scale-105'
+        : isSpoken
+          ? 'bg-success-soft text-success border-success/40'
+          : 'bg-surface text-text border-border hover:border-primary/40 hover:bg-surface-soft'
     }`}
   >
     <span>{char}</span>
-    {isSpoken && (
+    {isSpoken && !isSpeaking && (
       <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-success text-white flex items-center justify-center">
         <Check size={12} strokeWidth={2.5} />
       </span>
@@ -70,6 +63,8 @@ const VarnmalaView = ({
   ...commonProps
 }) => {
   const [activeTab, setActiveTab] = useState('swar');
+  const [speakingChar, setSpeakingChar] = useState(null);
+
   const {
     startListening,
     stopListening,
@@ -80,7 +75,19 @@ const VarnmalaView = ({
   useEffect(() => {
     return () => {
       stopListening();
+      stopSpeaking();
     };
+  }, []);
+
+  const handleSpeakLetter = useCallback((char) => {
+    setSpeakingChar(char);
+    speakClearFemale(char, {
+      lang: 'hi-IN',
+      isSingleHindiChar: true,
+      onStart: () => setSpeakingChar(char),
+      onEnd: () => setSpeakingChar((prev) => (prev === char ? null : prev)),
+      onError: () => setSpeakingChar((prev) => (prev === char ? null : prev)),
+    });
   }, []);
 
   const isCharSpoken = useCallback(
@@ -213,6 +220,7 @@ const VarnmalaView = ({
                     <span>Tap any letter to hear it</span>
                   </p>
                 </div>
+
                 <span className="lg:hidden text-[13px] font-semibold text-primary-text tabular-nums">
                   {recognizedCount} of {TOTAL_LETTERS} said
                 </span>
@@ -228,7 +236,8 @@ const VarnmalaView = ({
                       key={char}
                       char={char}
                       isSpoken={isCharSpoken(char)}
-                      onSpeak={speakHindiLetter}
+                      isSpeaking={speakingChar === char}
+                      onSpeak={handleSpeakLetter}
                     />
                   ))}
                 </div>
@@ -244,7 +253,8 @@ const VarnmalaView = ({
                       key={char}
                       char={char}
                       isSpoken={isCharSpoken(char)}
-                      onSpeak={speakHindiLetter}
+                      isSpeaking={speakingChar === char}
+                      onSpeak={handleSpeakLetter}
                     />
                   ))}
                 </div>
@@ -260,7 +270,8 @@ const VarnmalaView = ({
                       key={char}
                       char={char}
                       isSpoken={isCharSpoken(char)}
-                      onSpeak={speakHindiLetter}
+                      isSpeaking={speakingChar === char}
+                      onSpeak={handleSpeakLetter}
                     />
                   ))}
                 </div>

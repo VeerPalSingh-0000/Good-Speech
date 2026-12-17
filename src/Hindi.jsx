@@ -13,7 +13,6 @@ import Footer from './components/Footer';
 const HomeView = lazy(() => import('./components/views/HomeView'));
 const VarnmalaView = lazy(() => import('./components/views/VarnmalaView'));
 const StoriesView = lazy(() => import('./components/views/StoriesView'));
-const RecordsView = lazy(() => import('./components/views/RecordsView'));
 const HistoryView = lazy(() => import('./components/views/HistoryView'));
 const BreathingView = lazy(() => import('./components/views/BreathingView'));
 const TongueTwistersView = lazy(() => import('./components/views/TongueTwistersView'));
@@ -110,7 +109,6 @@ const Hindi = ({ user, onLogout }) => {
     records,
     isLoading,
     saveToFirebase,
-    deleteRecord,
     storyBookmarks,
     lineBookmarks,
     toggleStoryBookmark,
@@ -153,12 +151,11 @@ const Hindi = ({ user, onLogout }) => {
     () => ({
       user,
       records,
-      deleteRecord,
       showNotification,
       saveToFirebase,
       ...timerProps,
     }),
-    [user, records, deleteRecord, showNotification, saveToFirebase, timerProps]
+    [user, records, showNotification, saveToFirebase, timerProps]
   );
 
   if (isLoading) return <LoadingScreen />;
@@ -188,7 +185,7 @@ const Hindi = ({ user, onLogout }) => {
         }}
       />
 
-      <div className="min-h-screen bg-bg text-text font-body flex overflow-x-hidden">
+      <div className="min-h-screen bg-bg text-text font-body flex overflow-x-clip">
         <Sidebar
           currentView={currentView}
           setCurrentView={handleNavigation}
@@ -314,14 +311,6 @@ const Hindi = ({ user, onLogout }) => {
                     element={
                       <PageTransition>
                         <MirrorView />
-                      </PageTransition>
-                    }
-                  />
-                  <Route
-                    path="/records"
-                    element={
-                      <PageTransition>
-                        <RecordsView records={records} deleteRecord={deleteRecord} />
                       </PageTransition>
                     }
                   />

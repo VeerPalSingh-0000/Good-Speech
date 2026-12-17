@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Volume2, Play, Square, Mic } from 'lucide-react';
 import { useSpeechRecognition } from '../../hooks/useSpeechRecognition';
+import { speakClearFemale } from '../../utilities/speechTTS';
 import BackButton from '../ui/BackButton';
 import Card from '../ui/Card';
 import Tabs from '../ui/Tabs';
@@ -147,14 +148,13 @@ const TongueTwistersView = () => {
     if (timerRef.current) clearInterval(timerRef.current);
   };
 
-  const speakTwisterText = (text, lang) => {
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.rate = 0.7;
-      utterance.lang = lang === 'hi' ? 'hi-IN' : 'en-US';
-      window.speechSynthesis.speak(utterance);
-    }
+  const speakTwisterText = (text, lang, twisterId) => {
+    speakClearFemale(text, {
+      lang: lang === 'hi' ? 'hi-IN' : 'en-US',
+      audioPath: twisterId ? `/audio/twisters/${twisterId}.mp3` : null,
+      rate: 0.8,
+      pitch: 1.05,
+    });
   };
 
   const wordMatches = useMemo(() => {
@@ -268,7 +268,7 @@ const TongueTwistersView = () => {
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2 border-t border-border">
             <Button
               variant="soft"
-              onClick={() => speakTwisterText(selectedTwister.text, language)}
+              onClick={() => speakTwisterText(selectedTwister.text, language, selectedTwister.id)}
             >
               <Volume2 size={18} strokeWidth={1.75} />
               <span>Listen</span>

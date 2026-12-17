@@ -64,10 +64,10 @@ export const useHindiTimers = (saveToFirebase, showNotification, records) => {
   const saveLockRef = useRef(false);
 
   const saveSafely = useCallback(
-    (type, record, audioBlob = null) => {
+    (type, record) => {
       if (saveLockRef.current) return;
       saveLockRef.current = true;
-      saveToFirebase(type, record, audioBlob);
+      saveToFirebase(type, record);
       // Automatically unlock after a short delay (gives React time to settle in StrictMode)
       setTimeout(() => {
         saveLockRef.current = false;
@@ -293,7 +293,7 @@ export const useHindiTimers = (saveToFirebase, showNotification, records) => {
   }, [showNotification]);
 
   const stopStoryTimer = useCallback(
-    (storyToRecord, audioBlob = null) => {
+    (storyToRecord) => {
       clearInterval(intervals.current.story);
       intervals.current.story = null;
 
@@ -306,11 +306,7 @@ export const useHindiTimers = (saveToFirebase, showNotification, records) => {
           timestamp: new Date(),
         };
 
-        saveSafely(
-          "stories",
-          record,
-          audioBlob instanceof Blob ? audioBlob : null,
-        );
+        saveSafely("stories", record);
 
         showNotification(
           `पठन अभ्यास (${formatTime(finalTime)}) रिकॉर्ड किया गया`,

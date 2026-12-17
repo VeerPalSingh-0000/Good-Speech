@@ -3,7 +3,6 @@
 import React, { useState, useMemo } from 'react';
 import PropTypes from 'prop-types';
 import { Search, X, ArrowLeft, BookOpen } from 'lucide-react';
-import toast from 'react-hot-toast';
 import { useAudioRecorder } from '../../hooks/useAudioRecorder';
 import CategoryCard from './stories/CategoryCard';
 import StoryCard from './stories/StoryCard';
@@ -16,8 +15,6 @@ import Button from '../ui/Button';
 import ProgressBar from '../ui/ProgressBar';
 import EmptyState from '../ui/EmptyState';
 import { fetchRandomStory } from '../../lib/storyApi';
-import { useAuth } from '../../contexts/AuthContext';
-import { uploadToGoogleDrive } from '../../lib/googleDrive';
 
 const StoriesView = ({
   storyTimer,
@@ -41,7 +38,6 @@ const StoriesView = ({
   const [isLoadingStory, setIsLoadingStory] = useState(false);
   const [storyError, setStoryError] = useState(null);
 
-  const { getGoogleDriveToken, driveUserEmail } = useAuth();
   const {
     isRecording,
     recorderState,
@@ -58,16 +54,6 @@ const StoriesView = ({
     try {
       if (recorderState === 'idle') {
         if (audioUrl) clearRecording();
-        const savedEmail = localStorage.getItem('driveUserEmail') || driveUserEmail;
-        const cachedExpiry = localStorage.getItem('driveTokenExpiry');
-        const isExpired = !cachedExpiry || Date.now() >= parseInt(cachedExpiry, 10);
-        if (savedEmail && isExpired) {
-          try {
-            await getGoogleDriveToken(false);
-          } catch {
-            // Optional pre-refresh
-          }
-        }
         await startRecording();
       } else if (recorderState === 'paused') {
         resumeRecording();
@@ -90,37 +76,9 @@ const StoriesView = ({
   };
 
   const handleSaveSession = async (story) => {
-    const audioBlob = await stopRecording();
-    stopStoryTimer?.(story, audioBlob);
-
-    if (audioBlob) {
-      try {
-        const cachedExpiry = localStorage.getItem('driveTokenExpiry');
-        const isTokenFresh = cachedExpiry && Date.now() < parseInt(cachedExpiry, 10);
-        toast.loading(
-          isTokenFresh ? 'Uploading to Google Drive...' : 'Connecting to Google Drive...',
-          { id: 'driveUpload' }
-        );
-        let token = await getGoogleDriveToken(false);
-        toast.loading('Uploading to Google Drive...', { id: 'driveUpload' });
-        const fileName = `Story_${story?.title || 'Practice'}_${new Date().toISOString().slice(0, 10)}.webm`;
-        try {
-          await uploadToGoogleDrive(audioBlob, fileName, token);
-        } catch {
-          localStorage.removeItem('driveToken');
-          localStorage.removeItem('driveTokenExpiry');
-          token = await getGoogleDriveToken(false);
-          await uploadToGoogleDrive(audioBlob, fileName, token);
-        }
-        toast.success('Session saved to Google Drive.', { id: 'driveUpload' });
-      } catch (error) {
-        if (error.code === 'auth/popup-closed-by-user') {
-          toast.error('Drive upload cancelled.', { id: 'driveUpload' });
-        } else {
-          toast.error(error.message || "Couldn't upload to Google Drive.", { id: 'driveUpload' });
-        }
-      }
-    }
+    await stopRecording();
+    clearRecording();
+    stopStoryTimer?.(story);
   };
 
   const handleSelectStory = (story) => {

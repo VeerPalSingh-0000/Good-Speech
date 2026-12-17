@@ -234,7 +234,7 @@ const Landing = ({ onGetStarted, onLogin }) => {
           <Card className="space-y-2">
             <h3 className="text-[20px] font-semibold font-display text-text">Steady progress</h3>
             <p className="text-[15px] text-muted">
-              Track streaks, sound records, and a 12-week activity heatmap at your own rhythm.
+              Track streaks, practice stats, and a 12-week activity heatmap at your own rhythm.
             </p>
           </Card>
         </div>
