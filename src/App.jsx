@@ -3,7 +3,6 @@
 import React, { Suspense, lazy, useState, useEffect } from 'react';
 import { useAuth } from './contexts/AuthContext';
 import LoadingScreen from './components/ui/LoadingScreen.jsx';
-import './App.css';
 
 const Hindi = lazy(() => import('./Hindi.jsx'));
 const AuthPage = lazy(() => import('./pages/AuthPage.jsx'));
