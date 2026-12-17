@@ -1,482 +1,305 @@
 // src/pages/Landing.jsx
 
-import React, { useRef, useState, useEffect } from "react";
-import { 
-  motion, 
-  AnimatePresence, 
-  useMotionValue, 
-  useSpring, 
-  useTransform,
-  useMotionTemplate
-} from "framer-motion";
-import {
-  FaMicrophoneAlt,
-  FaBook,
-  FaArrowRight,
-  FaChevronDown,
-  FaMagic,
-  FaMedal,
-} from "react-icons/fa";
+import React, { useRef, useState, useEffect } from 'react';
+import { ChevronDown, MessageCircle, Mic, ArrowRight } from 'lucide-react';
+import { useTheme } from '../hooks/useTheme';
+import DarkModeToggle from '../components/ui/DarkModeToggle';
+import Button from '../components/ui/Button';
+import Card from '../components/ui/Card';
+import VoiceLine from '../components/ui/VoiceLine';
 
-// ---------------------------------------------------------
-// Interactive Components
-// ---------------------------------------------------------
-
-// 1. Magnetic Button
-const MagneticButton = ({ children, className, onClick }) => {
-  const x = useMotionValue(0);
-  const y = useMotionValue(0);
-  const mouseXSpring = useSpring(x, { stiffness: 150, damping: 15, mass: 0.1 });
-  const mouseYSpring = useSpring(y, { stiffness: 150, damping: 15, mass: 0.1 });
-
-  const handleMouseMove = (e) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const width = rect.width;
-    const height = rect.height;
-    const mouseX = e.clientX - rect.left - width / 2;
-    const mouseY = e.clientY - rect.top - height / 2;
-    x.set(mouseX * 0.3); // Magnetic pull strength
-    y.set(mouseY * 0.3);
-  };
-
-  const handleMouseLeave = () => {
-    x.set(0);
-    y.set(0);
-  };
-
-  return (
-    <motion.button
-      onMouseMove={handleMouseMove}
-      onMouseLeave={handleMouseLeave}
-      onClick={onClick}
-      style={{ x: mouseXSpring, y: mouseYSpring }}
-      whileTap={{ scale: 0.95 }}
-      className={className}
-    >
-      {children}
-    </motion.button>
-  );
-};
-
-// 2. 3D Tilt Card
-const TiltCard = ({ children, className, delay = 0 }) => {
-  const x = useMotionValue(0);
-  const y = useMotionValue(0);
-  const mouseXSpring = useSpring(x, { stiffness: 300, damping: 30 });
-  const mouseYSpring = useSpring(y, { stiffness: 300, damping: 30 });
-  
-  const rotateX = useTransform(mouseYSpring, [-0.5, 0.5], ["10deg", "-10deg"]);
-  const rotateY = useTransform(mouseXSpring, [-0.5, 0.5], ["-10deg", "10deg"]);
-
-  const handleMouseMove = (e) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const width = rect.width;
-    const height = rect.height;
-    const mouseX = e.clientX - rect.left;
-    const mouseY = e.clientY - rect.top;
-    const xPct = mouseX / width - 0.5;
-    const yPct = mouseY / height - 0.5;
-    x.set(xPct);
-    y.set(yPct);
-  };
-
-  const handleMouseLeave = () => {
-    x.set(0);
-    y.set(0);
-  };
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 30 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-50px" }}
-      transition={{ duration: 0.6, delay }}
-      onMouseMove={handleMouseMove}
-      onMouseLeave={handleMouseLeave}
-      style={{
-        rotateY,
-        rotateX,
-        transformStyle: "preserve-3d",
-      }}
-      className={className}
-    >
-      <div 
-        style={{ transform: "translateZ(40px)" }} 
-        className="h-full flex flex-col bg-white rounded-[2rem] p-8 border border-slate-100 shadow-sm hover:shadow-xl transition-shadow duration-300 pointer-events-none"
-      >
-        {children}
-      </div>
-    </motion.div>
-  );
-};
-
-// ---------------------------------------------------------
-// Main Landing Page
-// ---------------------------------------------------------
+const FAQS = [
+  {
+    q: 'Is this for kids or adults?',
+    a: 'Both. Teens and adults appreciate the calm pacing, guided stories, and structured program, while simple visual cues keep practice approachable at any age.',
+  },
+  {
+    q: 'Do I need special equipment?',
+    a: 'No. Any phone, tablet, or computer with a built-in microphone and a modern browser works.',
+  },
+  {
+    q: 'Is my voice practice private?',
+    a: 'Yes. Your audio is processed in your browser, and optional recordings are only saved when you choose to save a session or link Google Drive.',
+  },
+];
 
 const Landing = ({ onGetStarted, onLogin }) => {
   const howItWorksRef = useRef(null);
   const [openFaq, setOpenFaq] = useState(null);
-  
-  // Interactive background glow
-  const mouseX = useMotionValue(0);
-  const mouseY = useMotionValue(0);
+  const { theme, toggleTheme } = useTheme();
+
+  // Interactive "Try it" demo state
+  const [demoActive, setDemoActive] = useState(false);
+  const [demoAnalyser, setDemoAnalyser] = useState(null);
+  const [simLevel, setSimLevel] = useState(0.5);
+  const streamRef = useRef(null);
+  const ctxRef = useRef(null);
 
   useEffect(() => {
-    const handleGlobalMouseMove = (e) => {
-      mouseX.set(e.clientX);
-      mouseY.set(e.clientY);
-    };
-    window.addEventListener("mousemove", handleGlobalMouseMove);
-    return () => window.removeEventListener("mousemove", handleGlobalMouseMove);
-  }, [mouseX, mouseY]);
+    if (!demoActive || demoAnalyser) return;
+    const id = setInterval(() => {
+      setSimLevel(0.35 + Math.random() * 0.55);
+    }, 180);
+    return () => clearInterval(id);
+  }, [demoActive, demoAnalyser]);
+
+  const stopDemo = () => {
+    setDemoActive(false);
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    if (ctxRef.current && ctxRef.current.state !== 'closed') {
+      ctxRef.current.close();
+      ctxRef.current = null;
+    }
+    setDemoAnalyser(null);
+  };
+
+  useEffect(() => stopDemo, []);
+
+  const toggleDemo = async () => {
+    if (demoActive) {
+      stopDemo();
+      return;
+    }
+    setDemoActive(true);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new AudioCtx();
+      ctxRef.current = ctx;
+      const source = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      setDemoAnalyser(analyser);
+    } catch {
+      // Fallback to gentle simulated voice wave if mic permission isn't granted on landing
+      setDemoAnalyser(null);
+    }
+  };
 
   const scrollToSection = (ref) => {
-    ref.current?.scrollIntoView({ behavior: "smooth" });
-  };
-
-  const faqs = [
-    {
-      q: "Is this for kids or adults?",
-      a: "Both! While our interactive games are designed to be engaging, the core therapy principles apply to all ages. Adults appreciate the precise tracking, analytics, and guided practice.",
-    },
-    {
-      q: "Do I need special equipment?",
-      a: "No special equipment is required. You simply need a smartphone, tablet, or computer with a built-in microphone and a standard web browser.",
-    },
-    {
-      q: "Is my personal data secure?",
-      a: "Yes. We prioritize your privacy. All voice recordings are processed locally on your device and are never transmitted to or stored on our servers.",
-    },
-  ];
-
-  // Staggered text animation variants
-  const containerVars = {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: { staggerChildren: 0.1, delayChildren: 0.2 },
-    },
-  };
-  
-  const wordVars = {
-    hidden: { opacity: 0, y: 20, filter: "blur(8px)" },
-    visible: { opacity: 1, y: 0, filter: "blur(0px)", transition: { duration: 0.6, ease: "easeOut" } },
+    ref.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans selection:bg-indigo-200 selection:text-indigo-900 overflow-x-hidden relative">
-      
-      {/* Interactive Cursor Glow */}
-      <motion.div
-        className="pointer-events-none fixed inset-0 z-30 transition-opacity duration-300 mix-blend-multiply hidden md:block"
-        style={{
-          background: useMotionTemplate`radial-gradient(600px circle at ${mouseX}px ${mouseY}px, rgba(99, 102, 241, 0.08), transparent 80%)`,
-        }}
-      />
+    <div className="min-h-screen bg-bg text-text font-body">
+      {/* Top Nav */}
+      <header className="sticky top-0 z-40 bg-bg/95 backdrop-blur-sm border-b border-border">
+        <div className="max-w-[1120px] mx-auto px-4 lg:px-8 h-16 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-tile bg-primary text-white flex items-center justify-center">
+              <MessageCircle size={18} strokeWidth={2} />
+            </div>
+            <span className="text-[20px] font-bold font-display text-text">SpeechGood</span>
+          </div>
 
-      {/* Background Gradients */}
-      <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
-        <motion.div 
-          animate={{ scale: [1, 1.1, 1], opacity: [0.6, 0.8, 0.6] }}
-          transition={{ duration: 8, repeat: Infinity, ease: "easeInOut" }}
-          className="absolute top-[-10%] right-[-5%] w-[500px] h-[500px] bg-indigo-200 rounded-full mix-blend-multiply filter blur-[100px]" 
-        />
-        <motion.div 
-          animate={{ scale: [1, 1.2, 1], opacity: [0.5, 0.7, 0.5] }}
-          transition={{ duration: 10, repeat: Infinity, ease: "easeInOut", delay: 1 }}
-          className="absolute bottom-[-10%] left-[-5%] w-[600px] h-[600px] bg-violet-200 rounded-full mix-blend-multiply filter blur-[120px]" 
-        />
-      </div>
-
-      {/* Navigation */}
-      <nav className="fixed w-full top-0 z-50 bg-white/70 backdrop-blur-xl border-b border-slate-200/50">
-        <div className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between">
-          <motion.div
-            initial={{ opacity: 0, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.5 }}
-            className="flex items-center gap-3 cursor-pointer group"
-          >
-            <motion.div 
-              whileHover={{ rotate: 180 }}
-              transition={{ duration: 0.6, ease: "easeInOut" }}
-              className="w-10 h-10 bg-indigo-600 rounded-xl flex items-center justify-center shadow-lg shadow-indigo-200/50"
-            >
-              <FaMicrophoneAlt className="text-white text-lg" />
-            </motion.div>
-            <span className="text-2xl font-bold tracking-tight text-slate-800 relative overflow-hidden">
-              SpeechGood
-              <span className="absolute bottom-0 left-0 w-full h-0.5 bg-indigo-600 transform translate-x-[-100%] group-hover:translate-x-0 transition-transform duration-300" />
-            </span>
-          </motion.div>
-
-          <motion.div
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.5 }}
-            className="flex gap-6 items-center"
-          >
-            <button
-              onClick={onLogin}
-              className="text-slate-600 hover:text-indigo-600 font-medium transition-colors hidden sm:block relative after:content-[''] after:absolute after:w-full after:scale-x-0 after:h-0.5 after:bottom-0 after:left-0 after:bg-indigo-600 after:origin-bottom-right after:transition-transform after:duration-300 hover:after:scale-x-100 hover:after:origin-bottom-left"
-            >
+          <div className="flex items-center gap-3">
+            <DarkModeToggle isDark={theme === 'dark'} onToggle={toggleTheme} />
+            <Button variant="ghost" onClick={onLogin} className="hidden sm:inline-flex">
               Log in
-            </button>
-            <MagneticButton
-              onClick={onGetStarted}
-              className="bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-2.5 px-6 rounded-full shadow-md shadow-indigo-200 transition-colors"
-            >
-              Get Started
-            </MagneticButton>
-          </motion.div>
-        </div>
-      </nav>
-
-      {/* Hero Section */}
-      <header className="relative z-10 pt-40 pb-24 px-6 max-w-5xl mx-auto text-center flex flex-col items-center min-h-[85vh] justify-center">
-        <div className="space-y-8 max-w-3xl flex flex-col items-center">
-          
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ type: "spring", bounce: 0.5 }}
-            whileHover={{ scale: 1.05 }}
-            className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-700 text-sm font-semibold tracking-wide shadow-sm cursor-default"
-          >
-            <FaMagic className="text-indigo-500 animate-pulse" /> Introducing SpeechGood 2.0
-          </motion.div>
-
-          <motion.h1
-            variants={containerVars}
-            initial="hidden"
-            animate="visible"
-            className="text-5xl md:text-7xl font-extrabold tracking-tight text-slate-900 leading-[1.1]"
-          >
-            {"Discover Your Super Voice.".split(" ").map((word, i) => (
-              <motion.span key={i} variants={wordVars} className="inline-block mr-3 mb-2 last:mr-0">
-                {word === "Voice." ? (
-                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-600 to-violet-600 relative">
-                    {word}
-                  </span>
-                ) : (
-                  word
-                )}
-              </motion.span>
-            ))}
-          </motion.h1>
-
-          <motion.p 
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.6 }}
-            className="text-lg md:text-xl text-slate-600 max-w-2xl mx-auto leading-relaxed"
-          >
-            The modern, interactive way to practice speech every day. Enhance your pronunciation, read guided stories, and track your progress with beautiful analytics.
-          </motion.p>
-
-          <motion.div 
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.8 }}
-            className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4 w-full"
-          >
-            <MagneticButton
-              onClick={onGetStarted}
-              className="group w-full sm:w-auto bg-slate-900 text-white text-lg py-4 px-8 rounded-full font-medium shadow-xl shadow-slate-200/50 flex items-center justify-center gap-2 overflow-hidden relative"
-            >
-              <span className="relative z-10 flex items-center gap-2">
-                Start Practicing Free
-                <FaArrowRight className="group-hover:translate-x-1 transition-transform" />
-              </span>
-              {/* Hover sweep effect */}
-              <div className="absolute inset-0 bg-slate-800 transform translate-y-full group-hover:translate-y-0 transition-transform duration-300 ease-out z-0" />
-            </MagneticButton>
-            
-            <button
-              onClick={() => scrollToSection(howItWorksRef)}
-              className="group w-full sm:w-auto bg-white/50 backdrop-blur-sm hover:bg-white text-slate-700 border border-slate-200 hover:border-slate-300 text-lg py-4 px-8 rounded-full font-medium transition-all"
-            >
-              Learn More
-            </button>
-          </motion.div>
+            </Button>
+            <Button variant="primary" onClick={onGetStarted}>
+              Get started
+            </Button>
+          </div>
         </div>
       </header>
 
-      {/* Features Section */}
-      <section ref={howItWorksRef} className="py-32 relative z-10">
-        <div className="max-w-7xl mx-auto px-6">
-          <div className="text-center mb-20 max-w-3xl mx-auto">
-            <motion.h2 
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              className="text-3xl md:text-4xl font-bold tracking-tight text-slate-900 mb-4"
-            >
-              A Complete Therapy Toolkit
-            </motion.h2>
-            <motion.p 
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ delay: 0.2 }}
-              className="text-lg text-slate-600"
-            >
-              Everything you need to improve your speech, thoughtfully designed into one elegant platform.
-            </motion.p>
-          </div>
-
-          <div className="grid md:grid-cols-3 gap-8 perspective-1000">
-            {[
-              {
-                icon: FaMicrophoneAlt,
-                title: "Real-time Feedback",
-                desc: "Practice specific sounds and receive instant, visual feedback on your pronunciation accuracy.",
-                color: "text-indigo-600",
-                bg: "bg-indigo-50",
-                border: "border-indigo-100",
-              },
-              {
-                icon: FaBook,
-                title: "Guided Reading",
-                desc: "Read interactive stories with pacing controls and intelligent highlighting to build fluency.",
-                color: "text-violet-600",
-                bg: "bg-violet-50",
-                border: "border-violet-100",
-              },
-              {
-                icon: FaMedal,
-                title: "Progress Analytics",
-                desc: "Track your daily streaks, review your improvement over time, and celebrate your milestones.",
-                color: "text-blue-600",
-                bg: "bg-blue-50",
-                border: "border-blue-100",
-              },
-            ].map((feature, idx) => (
-              <TiltCard key={idx} delay={idx * 0.15} className="w-full">
-                <div className={`w-14 h-14 ${feature.bg} ${feature.color} rounded-2xl flex items-center justify-center text-2xl mb-6 border ${feature.border}`}>
-                  <feature.icon />
-                </div>
-                <h3 className="text-xl font-bold text-slate-900 mb-3">
-                  {feature.title}
-                </h3>
-                <p className="text-slate-600 leading-relaxed">
-                  {feature.desc}
-                </p>
-              </TiltCard>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* FAQ Section */}
-      <section className="py-24 px-6 max-w-3xl mx-auto relative z-10">
-        <div className="text-center mb-16">
-          <motion.h2 
-            initial={{ opacity: 0, filter: "blur(10px)" }}
-            whileInView={{ opacity: 1, filter: "blur(0px)" }}
-            viewport={{ once: true }}
-            className="text-3xl md:text-4xl font-bold tracking-tight text-slate-900 mb-4"
-          >
-            Common Questions
-          </motion.h2>
-        </div>
-
-        <div className="space-y-4">
-          {faqs.map((faq, i) => (
-            <motion.div
-              key={i}
-              initial={{ opacity: 0, x: -20 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.5, delay: i * 0.1 }}
-              className="border border-slate-200 rounded-2xl overflow-hidden bg-white hover:border-slate-300 transition-colors shadow-sm group"
-            >
-              <button
-                onClick={() => setOpenFaq(openFaq === i ? null : i)}
-                className="w-full text-left px-6 py-5 font-semibold text-lg flex justify-between items-center text-slate-800"
-              >
-                <span className="group-hover:text-indigo-600 transition-colors">{faq.q}</span>
-                <motion.div
-                  animate={{ rotate: openFaq === i ? 180 : 0 }}
-                  transition={{ duration: 0.3, type: "spring", stiffness: 200 }}
-                  className={`text-slate-400 ${openFaq === i ? 'text-indigo-600' : ''}`}
-                >
-                  <FaChevronDown />
-                </motion.div>
-              </button>
-
-              <AnimatePresence>
-                {openFaq === i && (
-                  <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: "auto", opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.3, ease: "easeInOut" }}
-                  >
-                    <div className="px-6 pb-5 text-slate-600 leading-relaxed border-t border-slate-50 pt-4">
-                      {faq.a}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </motion.div>
-          ))}
-        </div>
-      </section>
-
-      {/* Final CTA */}
-      <section className="py-32 px-6 relative z-10">
-        <motion.div 
-          initial={{ opacity: 0, y: 50, scale: 0.95 }}
-          whileInView={{ opacity: 1, y: 0, scale: 1 }}
-          viewport={{ once: true, margin: "-100px" }}
-          transition={{ duration: 0.8, type: "spring", bounce: 0.3 }}
-          className="max-w-5xl mx-auto bg-slate-900 rounded-[3rem] p-12 md:p-24 text-center relative overflow-hidden shadow-2xl"
-        >
-          {/* Decorative glows inside CTA */}
-          <div className="absolute top-0 left-0 w-full h-full pointer-events-none overflow-hidden">
-            <motion.div 
-              animate={{ rotate: 360 }}
-              transition={{ duration: 20, repeat: Infinity, ease: "linear" }}
-              className="absolute -top-32 -right-32 w-96 h-96 bg-indigo-500 rounded-full mix-blend-screen filter blur-[100px] opacity-40 origin-center" 
-            />
-            <motion.div 
-              animate={{ rotate: -360 }}
-              transition={{ duration: 25, repeat: Infinity, ease: "linear" }}
-              className="absolute -bottom-32 -left-32 w-96 h-96 bg-violet-500 rounded-full mix-blend-screen filter blur-[100px] opacity-30 origin-center" 
-            />
-          </div>
-
-          <div className="relative z-10">
-            <h2 className="text-4xl md:text-6xl font-bold tracking-tight text-white mb-6">
-              Begin your journey today.
-            </h2>
-            <p className="text-xl text-slate-300 mb-12 max-w-2xl mx-auto leading-relaxed">
-              Join users who are improving their speech with our beautiful, interactive platform.
+      {/* Hero: 2 columns (55% / 45% desktop) */}
+      <section className="max-w-[1120px] mx-auto px-4 lg:px-8 py-12 lg:py-20">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          {/* Left 55% (~7 cols) */}
+          <div className="lg:col-span-7 space-y-6">
+            <h1 className="text-[38px] lg:text-[64px] font-bold font-display text-text leading-[1.15]">
+              Speak at your own pace.
+            </h1>
+            <p className="text-[17px] lg:text-[19px] text-muted max-w-xl leading-relaxed">
+              Daily speech practice in Hindi and English. Calm breathing, gentle onsets, and guided reading built for people who stammer.
             </p>
-            
-            <MagneticButton
-              onClick={onGetStarted}
-              className="group bg-white text-slate-900 text-lg py-5 px-12 rounded-full font-semibold shadow-[0_0_40px_rgba(255,255,255,0.3)] flex items-center justify-center mx-auto gap-3 relative overflow-hidden"
-            >
-               <span className="relative z-10 flex items-center gap-2">
-                Get Started for Free
-                <FaArrowRight className="text-slate-400 group-hover:text-slate-900 group-hover:translate-x-1 transition-all" />
-              </span>
-              <div className="absolute inset-0 bg-indigo-50 transform translate-y-full group-hover:translate-y-0 transition-transform duration-300 ease-out z-0" />
-            </MagneticButton>
+            <div className="flex flex-col sm:flex-row gap-3 pt-2">
+              <Button variant="primary" onClick={onGetStarted}>
+                <span>Start practicing free</span>
+                <ArrowRight size={18} strokeWidth={1.75} />
+              </Button>
+              <Button variant="secondary" onClick={() => scrollToSection(howItWorksRef)}>
+                How it works
+              </Button>
+            </div>
           </div>
-        </motion.div>
+
+          {/* Right 45% (~5 cols): Live VoiceLine Demo Card */}
+          <div className="lg:col-span-5">
+            <Card className="p-6 sm:p-8 text-center space-y-6 shadow-raised">
+              <p className="text-[13px] font-medium text-muted">
+                {demoActive ? 'Listening — say "आ" gently' : 'Hold or tap to try'}
+              </p>
+
+              <span
+                lang="hi"
+                className="block text-[72px] font-semibold font-display leading-[1.3] text-text"
+              >
+                आ
+              </span>
+
+              <div className="flex justify-center py-2">
+                <VoiceLine
+                  state={demoActive ? 'recording' : 'ready'}
+                  analyser={demoAnalyser}
+                  level={simLevel}
+                  width={260}
+                  height={44}
+                />
+              </div>
+
+              <div className="flex justify-center">
+                <Button
+                  variant={demoActive ? 'secondary' : 'soft'}
+                  onClick={toggleDemo}
+                >
+                  <Mic size={18} strokeWidth={1.75} />
+                  <span>{demoActive ? 'Stop demo' : 'Try it'}</span>
+                </Button>
+              </div>
+            </Card>
+          </div>
+        </div>
       </section>
 
-      {/* Footer */}
-      <footer className="py-10 text-center text-slate-500 border-t border-slate-200 bg-slate-50">
-        <p className="text-sm font-medium">© {new Date().getFullYear()} SpeechGood. All rights reserved.</p>
+      {/* How a practice day works */}
+      <section ref={howItWorksRef} className="max-w-[1120px] mx-auto px-4 lg:px-8 py-12 lg:py-16 space-y-8">
+        <div className="space-y-2">
+          <h2 className="text-[26px] lg:text-[34px] font-bold font-display text-text">
+            How a practice day works
+          </h2>
+          <p className="text-[16px] text-muted">Three calm steps, about 15 minutes a day.</p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <Card className="space-y-2">
+            <span className="text-[13px] font-semibold text-primary-text">1. Breathe</span>
+            <h3 className="text-[20px] font-semibold font-display text-text">Settle your breath</h3>
+            <p className="text-[15px] text-muted">
+              Start with paced belly breathing to release neck and jaw tension before speaking.
+            </p>
+          </Card>
+
+          <Card className="space-y-2">
+            <span className="text-[13px] font-semibold text-primary-text">2. Say sounds</span>
+            <h3 className="text-[20px] font-semibold font-display text-text">Ease into words</h3>
+            <p className="text-[15px] text-muted">
+              Practice Hindi vowels, Varnmala, and gentle first-syllable starts without forcing air.
+            </p>
+          </Card>
+
+          <Card className="space-y-2">
+            <span className="text-[13px] font-semibold text-primary-text">3. Read</span>
+            <h3 className="text-[20px] font-semibold font-display text-text">Build steady flow</h3>
+            <p className="text-[15px] text-muted">
+              Read Hindi and English stories with adjustable word-by-word pacing and calm feedback.
+            </p>
+          </Card>
+        </div>
+      </section>
+
+      {/* Uneven Bento Grid */}
+      <section className="max-w-[1120px] mx-auto px-4 lg:px-8 py-8 lg:py-12">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <Card className="md:col-span-2 md:row-span-2 p-6 sm:p-8 flex flex-col justify-between gap-6">
+            <div className="space-y-3 max-w-lg">
+              <h3 className="text-[24px] font-bold font-display text-text">Guided reading</h3>
+              <p className="text-[16px] text-muted leading-relaxed">
+                Read full stories or PDFs in Hindi and English with adjustable WPM pacing, automatic resume, and clean high-contrast typography.
+              </p>
+            </div>
+            <div className="p-4 rounded-tile bg-surface-soft flex items-center gap-3 text-[18px] text-muted">
+              <span>Speak</span>
+              <span className="px-2 py-0.5 rounded-lg bg-primary-soft text-primary-text font-semibold">
+                smoothly
+              </span>
+              <span>one word at a time.</span>
+            </div>
+          </Card>
+
+          <Card className="space-y-2">
+            <h3 className="text-[20px] font-semibold font-display text-text">Gentle feedback</h3>
+            <p className="text-[15px] text-muted">
+              Live speech recognition highlights matched words softly — never harsh red scores.
+            </p>
+          </Card>
+
+          <Card className="space-y-2">
+            <h3 className="text-[20px] font-semibold font-display text-text">Steady progress</h3>
+            <p className="text-[15px] text-muted">
+              Track streaks, sound records, and a 12-week activity heatmap at your own rhythm.
+            </p>
+          </Card>
+        </div>
+      </section>
+
+      {/* FAQ (640px centered) */}
+      <section className="max-w-[640px] mx-auto px-4 py-12 lg:py-16 space-y-6">
+        <h2 className="text-[26px] lg:text-[32px] font-bold font-display text-text text-center">
+          Common questions
+        </h2>
+
+        <Card className="p-0 overflow-hidden divide-y divide-border">
+          {FAQS.map((faq, i) => {
+            const isOpen = openFaq === i;
+            return (
+              <div key={i}>
+                <button
+                  type="button"
+                  onClick={() => setOpenFaq(isOpen ? null : i)}
+                  aria-expanded={isOpen}
+                  className="w-full px-5 py-4 min-h-14 text-left flex items-center justify-between gap-4 hover:bg-surface-soft/50 transition cursor-pointer"
+                >
+                  <span className="text-[17px] font-semibold font-display text-text">{faq.q}</span>
+                  <ChevronDown
+                    size={18}
+                    strokeWidth={1.75}
+                    className={`text-muted shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
+                  />
+                </button>
+                {isOpen && (
+                  <div className="px-5 pb-5 text-[15px] text-muted leading-relaxed">
+                    {faq.a}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </Card>
+      </section>
+
+      {/* Iris CTA Band */}
+      <section className="max-w-[1120px] mx-auto px-4 lg:px-8 pb-16">
+        <Card variant="hero" className="p-8 lg:p-12 text-center space-y-5">
+          <h2 className="text-[28px] lg:text-[38px] font-bold font-display text-white">
+            Start your day 1
+          </h2>
+          <p className="text-[16px] text-white/85 max-w-md mx-auto">
+            Set up your personal practice pace in less than a minute.
+          </p>
+          <div>
+            <Button
+              onClick={onGetStarted}
+              className="!bg-white !text-[#6246D9] hover:!bg-white/90"
+            >
+              Get started free
+            </Button>
+          </div>
+        </Card>
+      </section>
+
+      <footer className="border-t border-border py-8 text-center text-[14px] text-muted">
+        &copy; {new Date().getFullYear()} SpeechGood. All rights reserved.
       </footer>
     </div>
   );
 };
 
 export default Landing;
-

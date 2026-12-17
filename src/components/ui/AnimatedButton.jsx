@@ -1,25 +1,12 @@
 import React from 'react';
-import { motion } from 'framer-motion';
+import Button from './Button';
 
-const AnimatedButton = ({
-  children,
-  onClick,
-  className = '',
-  icon = null,
-  disabled = false,
-}) => {
+const AnimatedButton = ({ children, onClick, className = '', icon = null, disabled = false, ...props }) => {
   return (
-    <motion.button
-      onClick={onClick}
-      disabled={disabled}
-      className={`flex items-center justify-center gap-2 font-semibold px-6 py-3 rounded-xl shadow-lg transition-colors duration-300 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-900 disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
-      whileHover={{ scale: disabled ? 1 : 1.05, y: disabled ? 0 : -2 }}
-      whileTap={{ scale: disabled ? 1 : 0.95 }}
-      transition={{ type: 'spring', stiffness: 400, damping: 15 }}
-    >
-      {icon && <span className="text-lg">{icon}</span>}
+    <Button onClick={onClick} disabled={disabled} className={className} {...props}>
+      {icon && <span className="shrink-0 flex items-center">{icon}</span>}
       <span>{children}</span>
-    </motion.button>
+    </Button>
   );
 };
 

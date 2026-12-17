@@ -1,52 +1,43 @@
-import React, { useEffect, useRef, useState, useMemo } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { FaWind, FaArrowLeft, FaPlay, FaStop } from "react-icons/fa";
-import { useNavigate } from "react-router-dom";
-import BackButton from "../ui/BackButton";
+// src/components/views/BreathingView.jsx
+
+import React, { useEffect, useRef, useState } from 'react';
+import { Play, Square } from 'lucide-react';
+import BackButton from '../ui/BackButton';
+import Tabs from '../ui/Tabs';
+import Button from '../ui/Button';
 
 const TECHNIQUES = {
-  "4-7-8": {
-    name: "4-7-8 Relax",
+  '4-7-8': {
+    name: '4-7-8',
     phases: [
-      { name: "Inhale", duration: 4000, instruction: "Inhale through nose", scale: 1.25 },
-      { name: "Hold", duration: 7000, instruction: "Hold gently", scale: 1.25 },
-      { name: "Exhale", duration: 8000, instruction: "Exhale slowly", scale: 1 },
+      { name: 'Inhale', duration: 4000, instruction: 'Breathe in through your nose', scale: 1.2 },
+      { name: 'Hold', duration: 7000, instruction: 'Hold softly', scale: 1.2 },
+      { name: 'Exhale', duration: 8000, instruction: 'Breathe out slowly', scale: 1 },
     ],
   },
   box: {
-    name: "Box Breathing",
+    name: 'Box',
     phases: [
-      { name: "Inhale", duration: 4000, instruction: "Breathe in", scale: 1.25 },
-      { name: "Hold", duration: 4000, instruction: "Hold", scale: 1.25 },
-      { name: "Exhale", duration: 4000, instruction: "Breathe out", scale: 1 },
-      { name: "Hold", duration: 4000, instruction: "Pause", scale: 1 },
+      { name: 'Inhale', duration: 4000, instruction: 'Breathe in', scale: 1.2 },
+      { name: 'Hold', duration: 4000, instruction: 'Hold gently', scale: 1.2 },
+      { name: 'Exhale', duration: 4000, instruction: 'Breathe out', scale: 1 },
+      { name: 'Rest', duration: 4000, instruction: 'Pause before next breath', scale: 1 },
     ],
   },
   diaphragmatic: {
-    name: "Belly Breathing",
+    name: 'Belly',
     phases: [
-      { name: "Inhale", duration: 4000, instruction: "Expand belly", scale: 1.25 },
-      { name: "Exhale", duration: 6000, instruction: "Relax belly", scale: 1 },
+      { name: 'Inhale', duration: 4000, instruction: 'Let your belly expand', scale: 1.2 },
+      { name: 'Exhale', duration: 6000, instruction: 'Let your belly relax', scale: 1 },
     ],
   },
 };
 
-const containerVariants = {
-  hidden: { opacity: 0 },
-  visible: { opacity: 1, transition: { staggerChildren: 0.08 } },
-};
-
-const itemVariants = {
-  hidden: { opacity: 0, y: 10 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.4 } },
-};
-
 export default function BreathingView({ embedded = false }) {
-  const [selectedTech, setSelectedTech] = useState("4-7-8");
+  const [selectedTech, setSelectedTech] = useState('4-7-8');
   const [isActive, setIsActive] = useState(false);
   const [phaseIndex, setPhaseIndex] = useState(0);
   const [timeLeft, setTimeLeft] = useState(0);
-  const navigate = useNavigate();
 
   const timerRef = useRef(null);
   const phaseTimeoutRef = useRef(null);
@@ -68,11 +59,21 @@ export default function BreathingView({ embedded = false }) {
   };
 
   useEffect(() => {
+    if (isActive) {
+      document.body.classList.add('breathing-focus');
+    } else {
+      document.body.classList.remove('breathing-focus');
+    }
+    return () => {
+      document.body.classList.remove('breathing-focus');
+    };
+  }, [isActive]);
+
+  useEffect(() => {
     if (!isActive) return;
 
     const phase = technique.phases[phaseIndex];
     const durationSec = phase.duration / 1000;
-
     setTimeLeft(durationSec);
 
     timerRef.current = setInterval(() => {
@@ -92,137 +93,99 @@ export default function BreathingView({ embedded = false }) {
 
   const scale = currentPhase?.scale || 1;
 
-  const progress = useMemo(() => {
-    if (!isActive) return 0;
-    const phase = technique.phases[phaseIndex];
-    const durationSec = phase.duration / 1000;
-    return Math.max(0, Math.min(1, 1 - (timeLeft / durationSec)));
-  }, [isActive, phaseIndex, technique, timeLeft]);
-
   return (
-    <motion.div
-      variants={containerVariants}
-      initial="hidden"
-      animate="visible"
-      className={embedded ? "space-y-6 pb-4" : "space-y-10"}
-    >
-      {!embedded && (
-        <motion.div variants={itemVariants} className="w-full flex justify-start">
-          <BackButton />
-        </motion.div>
-      )}
+    <div className="max-w-[720px] mx-auto min-h-[calc(100dvh-160px)] flex flex-col justify-between gap-8">
+      {/* Top Bar */}
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+        {!embedded ? <BackButton className="self-start sm:self-auto" /> : <div />}
 
-      {!embedded && (
-        <motion.div variants={itemVariants} className="text-center space-y-3 -mt-4">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-teal-100 dark:bg-teal-900/30 text-teal-600 dark:text-teal-400 text-sm font-medium">
-            <span className="w-2 h-2 bg-teal-500 rounded-full animate-pulse" />
-            Relaxation
-          </div>
-          <h2 className="text-4xl font-display font-extrabold text-slate-800 dark:text-white">
-            Breathing Exercises
-          </h2>
-          <p className="text-slate-500 dark:text-slate-400 text-lg max-w-2xl mx-auto font-display">
-            Control your breath to calm your mind and improve fluency.
-          </p>
-        </motion.div>
-      )}
+        <Tabs
+          value={selectedTech}
+          onChange={(val) => {
+            if (isActive) stop();
+            setSelectedTech(val);
+          }}
+          ariaLabel="Breathing technique"
+          items={Object.entries(TECHNIQUES).map(([key, t]) => ({
+            value: key,
+            label: t.name,
+          }))}
+        />
 
-      {/* Technique Selector */}
-      <motion.div variants={itemVariants} className="flex overflow-x-auto hide-scrollbar gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-2xl w-full max-w-lg mx-auto shadow-inner">
-        {Object.entries(TECHNIQUES).map(([key, tech]) => (
-          <button
-            key={key}
-            onClick={() => {
-              if (isActive) stop();
-              setSelectedTech(key);
-            }}
-            className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-bold whitespace-nowrap transition-all ${selectedTech === key
-                ? "bg-white dark:bg-slate-700 text-teal-600 dark:text-teal-400 shadow-sm"
-                : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-              }`}
-          >
-            {tech.name}
-          </button>
-        ))}
-      </motion.div>
+        <div className="hidden sm:block w-20" />
+      </div>
 
-      {/* Main Breathing Area */}
-      <motion.div variants={itemVariants} className="relative overflow-hidden rounded-3xl bg-white dark:bg-slate-800 border border-slate-200/50 dark:border-slate-700/50 shadow-xl max-w-md mx-auto p-8 md:p-12">
-        <div className="h-2 absolute top-0 left-0 right-0 bg-gradient-to-r from-teal-400 to-emerald-500" />
-        
-        {/* Breathing Circle */}
-        <div className="relative flex items-center justify-center h-[200px] w-[200px] sm:h-[240px] sm:w-[240px] mx-auto my-10 sm:my-12">
+      {/* Dead-Center Breathing Circle */}
+      <div className="flex-1 flex flex-col items-center justify-center gap-8 py-4">
+        <div className="relative flex items-center justify-center w-[260px] h-[260px] sm:w-[340px] sm:h-[340px]">
+          {/* Faint outer rings */}
           <div
-            className={`absolute rounded-full border-[6px] ${isActive ? 'border-teal-400/80 bg-teal-50 dark:bg-teal-900/20' : 'border-slate-200 dark:border-slate-700'}`}
-            style={{ 
-              width: "100%", 
-              height: "100%",
+            aria-hidden="true"
+            className="absolute inset-0 rounded-full border border-[#0E7180]/15 dark:border-[#5FD3E2]/15"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-5 rounded-full border border-[#0E7180]/20 dark:border-[#5FD3E2]/20"
+          />
+
+          {/* Main animated radial circle */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-8 rounded-full"
+            style={{
+              background: 'radial-gradient(circle, #D9F0F2 0%, #0E7180 100%)',
+              opacity: isActive ? 0.92 : 0.45,
               transform: `scale(${isActive ? scale : 1})`,
-              opacity: isActive ? 1 : 0.6,
-              transition: isActive 
-                ? `transform ${currentPhase?.duration}ms linear, opacity 400ms ease` 
-                : `transform 1s ease, opacity 1s ease`
+              transition: isActive
+                ? `transform ${currentPhase?.duration}ms linear, opacity 400ms ease`
+                : 'transform 800ms ease, opacity 400ms ease',
             }}
           />
 
-          {/* Content inside circle */}
-          <div className="text-center z-10 mx-auto w-full px-4">
+          {/* Text Inside Circle */}
+          <div className="relative z-10 text-center px-6">
             {isActive ? (
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={currentPhase.name}
-                  initial={{ opacity: 0, y: 5 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -5 }}
-                  transition={{ duration: 0.2 }}
-                >
-                  <p className="text-sm font-bold text-teal-600 dark:text-teal-400 mb-2 tracking-widest uppercase">
-                    {currentPhase.name}
-                  </p>
-
-                  <p className="text-6xl font-light font-mono text-slate-800 dark:text-white">
-                    {Math.ceil(timeLeft)}
-                  </p>
-
-                  <p className="text-sm font-medium text-slate-500 dark:text-slate-400 mt-4 truncate px-2">
-                    {currentPhase.instruction}
-                  </p>
-                </motion.div>
-              </AnimatePresence>
-            ) : (
-              <div className="text-slate-400 dark:text-slate-500 flex flex-col items-center">
-                <div className="w-16 h-16 rounded-full bg-slate-100 dark:bg-slate-700 flex items-center justify-center mb-4">
-                  <FaWind className="text-2xl text-slate-400 dark:text-slate-500" />
-                </div>
-                <p className="text-sm font-bold tracking-widest uppercase">
-                  Ready to start
+              <>
+                <p className="text-[15px] font-semibold text-[#14101F] dark:text-white/95">
+                  {currentPhase.name}
                 </p>
-              </div>
+                <p className="text-[52px] sm:text-[64px] font-medium tabular-nums leading-none text-[#14101F] dark:text-white my-1">
+                  {Math.ceil(timeLeft)}
+                </p>
+              </>
+            ) : (
+              <p className="text-[18px] font-semibold font-display text-text">
+                Ready
+              </p>
             )}
           </div>
         </div>
 
-        {/* Controls */}
-        <div className="flex justify-center mt-8">
-          <button
-            onClick={isActive ? stop : start}
-            className={`px-8 py-4 rounded-2xl flex items-center justify-center gap-3 font-bold text-lg transition-all w-full sm:w-auto btn-gamified ${isActive
-                ? "bg-rose-500 hover:bg-rose-400 text-white"
-                : "bg-teal-500 hover:bg-teal-400 text-white"
-              }`}
-          >
-            {isActive ? (
-              <>
-                <FaStop /> Stop
-              </>
-            ) : (
-              <>
-                <FaPlay /> Start
-              </>
-            )}
-          </button>
-        </div>
-      </motion.div>
-    </motion.div>
+        <p className="text-[16px] text-muted text-center min-h-[26px]">
+          {isActive ? currentPhase.instruction : 'Settle your shoulders and press start when ready.'}
+        </p>
+      </div>
+
+      {/* Thumb-Zone Control */}
+      <div className="flex justify-center pb-4">
+        <Button
+          variant={isActive ? 'secondary' : 'primary'}
+          onClick={isActive ? stop : start}
+          className="w-full sm:w-56"
+        >
+          {isActive ? (
+            <>
+              <Square size={16} strokeWidth={1.75} />
+              <span>Stop</span>
+            </>
+          ) : (
+            <>
+              <Play size={18} strokeWidth={1.75} />
+              <span>Start</span>
+            </>
+          )}
+        </Button>
+      </div>
+    </div>
   );
 }

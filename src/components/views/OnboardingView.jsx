@@ -1,5 +1,15 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { Check } from 'lucide-react';
+import Mascot from '../ui/Mascot';
+import Button from '../ui/Button';
+import Card from '../ui/Card';
+
+const GOALS_OPTIONS = [
+  { id: 'stuttering', label: 'Fewer blocks' },
+  { id: 'pronunciation', label: 'Clearer sounds' },
+  { id: 'confidence', label: 'Confident speaking' },
+  { id: 'breathing', label: 'Better breath' },
+];
 
 const OnboardingView = ({ userSettings, updateUserSettings, completeOnboarding }) => {
   const [step, setStep] = useState(1);
@@ -9,13 +19,6 @@ const OnboardingView = ({ userSettings, updateUserSettings, completeOnboarding }
     practiceTime: userSettings?.practiceTime || 15,
   });
 
-  const goalsOptions = [
-    { id: 'stuttering', label: 'Reduce Stuttering' },
-    { id: 'pronunciation', label: 'Improve Pronunciation' },
-    { id: 'confidence', label: 'Build Speaking Confidence' },
-    { id: 'breathing', label: 'Better Breath Control' },
-  ];
-
   const handleNext = () => setStep((s) => s + 1);
   const handleBack = () => setStep((s) => Math.max(1, s - 1));
 
@@ -24,7 +27,7 @@ const OnboardingView = ({ userSettings, updateUserSettings, completeOnboarding }
       const g = prev.speechGoals;
       return {
         ...prev,
-        speechGoals: g.includes(goalId) ? g.filter(i => i !== goalId) : [...g, goalId]
+        speechGoals: g.includes(goalId) ? g.filter((i) => i !== goalId) : [...g, goalId],
       };
     });
   };
@@ -34,117 +37,153 @@ const OnboardingView = ({ userSettings, updateUserSettings, completeOnboarding }
       ...preferences,
       hasCompletedOnboarding: true,
     });
-    if (completeOnboarding) completeOnboarding();
+    completeOnboarding?.();
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-100 dark:bg-slate-900 overflow-y-auto pt-10 pb-10 px-4">
-      <div className="w-full max-w-xl mx-auto">
-        <div className="mb-8 flex justify-between items-center px-4">
-          <div className="flex gap-2">
-            {[1, 2, 3, 4].map(i => (
-              <div key={i} className={`h-2 w-12 rounded-full ${step >= i ? 'bg-purple-600' : 'bg-slate-300 dark:bg-slate-700'}`} />
-            ))}
-          </div>
-          <button onClick={handleFinish} className="text-sm text-slate-500 hover:text-purple-600 font-medium">Skip</button>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Welcome setup"
+      className="fixed inset-0 z-50 bg-bg text-text flex flex-col justify-between p-4 sm:p-8 overflow-y-auto"
+    >
+      {/* Top Progress + Skip */}
+      <div className="w-full max-w-[440px] mx-auto flex items-center justify-between gap-4 pt-2">
+        <div className="flex gap-2 flex-1">
+          {[1, 2, 3, 4].map((i) => (
+            <div
+              key={i}
+              className={`h-2 flex-1 rounded-full transition-colors ${
+                step >= i ? 'bg-primary' : 'bg-surface-soft'
+              }`}
+            />
+          ))}
         </div>
+        <Button variant="ghost" onClick={handleFinish} className="!min-h-10 !px-3 text-[14px]">
+          Skip
+        </Button>
+      </div>
 
-        <motion.div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 overflow-hidden relative min-h-[400px]">
-          <AnimatePresence mode="wait">
-            {step === 1 && (
-              <motion.div key="step1" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="p-8">
-                <div className="text-center mb-8">
-                  <div className="text-5xl mb-4">👋</div>
-                  <h2 className="text-3xl font-bold text-slate-800 dark:text-white mb-2">Welcome to SpeechGood!</h2>
-                  <p className="text-slate-500 dark:text-slate-400">Let's set up your personalized speech therapy journey.</p>
-                </div>
-                <div className="space-y-4 mt-8 text-center flex flex-col items-center">
-                  <button onClick={handleNext} className="w-full py-4 text-xl font-bold bg-purple-600 text-white rounded-xl shadow-md hover:bg-purple-700 transition">Get Started</button>
-                </div>
-              </motion.div>
-            )}
+      {/* Centered Question Content */}
+      <div className="w-full max-w-[440px] mx-auto my-auto py-8 text-center space-y-6">
+        <Mascot mood="happy" size={96} className="mx-auto" />
 
-            {step === 2 && (
-              <motion.div key="step2" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="p-8">
-                <h3 className="text-2xl font-bold text-slate-800 dark:text-white mb-6">Language Preference</h3>
-                <p className="text-slate-600 dark:text-slate-400 mb-6">Which language would you like to practice in primarily?</p>
-                <div className="grid grid-cols-2 gap-4">
-                  {['Hindi', 'English'].map(lang => (
-                    <button
-                      key={lang}
-                      onClick={() => setPreferences({ ...preferences, languagePreference: lang })}
-                      className={`p-6 rounded-xl border-2 font-bold text-lg transition-all ${preferences.languagePreference === lang ? 'border-purple-600 bg-purple-50 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300' : 'border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:border-purple-300'}`}
-                    >
-                      {lang}
-                    </button>
-                  ))}
-                </div>
-              </motion.div>
-            )}
-
-            {step === 3 && (
-              <motion.div key="step3" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="p-8">
-                <h3 className="text-2xl font-bold text-slate-800 dark:text-white mb-6">What are your goals?</h3>
-                <p className="text-slate-600 dark:text-slate-400 mb-6">Select all that apply.</p>
-                <div className="space-y-3">
-                  {goalsOptions.map(goal => {
-                    const isSelected = preferences.speechGoals.includes(goal.id);
-                    return (
-                      <button
-                        key={goal.id}
-                        onClick={() => toggleGoal(goal.id)}
-                        className={`w-full p-4 rounded-xl border-2 text-left transition-all flex items-center justify-between ${isSelected ? 'border-purple-600 bg-purple-50 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300' : 'border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300'}`}
-                      >
-                        <span className="font-medium text-lg">{goal.label}</span>
-                        {isSelected && <i className="fas fa-check-circle text-purple-600 text-xl"></i>}
-                      </button>
-                    )
-                  })}
-                </div>
-              </motion.div>
-            )}
-
-            {step === 4 && (
-              <motion.div key="step4" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="p-8">
-                <h3 className="text-2xl font-bold text-slate-800 dark:text-white mb-6">Daily Practice Time</h3>
-                <p className="text-slate-600 dark:text-slate-400 mb-6">Consistency is key! How many minutes can you practice daily?</p>
-                <div className="mb-12">
-                  <div className="flex justify-between items-end mb-4">
-                    <span className="text-4xl font-black text-purple-600">{preferences.practiceTime}</span>
-                    <span className="text-lg text-slate-500 font-medium">Minutes</span>
-                  </div>
-                  <input
-                    type="range"
-                    min="5"
-                    max="60"
-                    step="5"
-                    value={preferences.practiceTime}
-                    onChange={(e) => setPreferences({ ...preferences, practiceTime: parseInt(e.target.value) })}
-                    className="w-full h-3 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-purple-600"
-                  />
-                  <div className="flex justify-between text-xs text-slate-400 mt-2 font-medium">
-                    <span>5m</span>
-                    <span>30m</span>
-                    <span>60m</span>
-                  </div>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          {/* Navigation Buttons */}
-          <div className="absolute bottom-0 w-full p-6 border-t border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 flex justify-between">
-            {step > 1 ? (
-              <button onClick={handleBack} className="px-6 py-2 text-slate-600 dark:text-slate-300 font-medium hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition">Back</button>
-            ) : <div />}
-            {step > 1 && step < 4 && (
-              <button onClick={handleNext} className="px-8 py-2 bg-purple-600 text-white font-bold rounded-lg shadow hover:bg-purple-700 transition">Continue</button>
-            )}
-            {step === 4 && (
-              <button onClick={handleFinish} className="px-8 py-2 bg-green-500 text-white font-bold rounded-lg shadow hover:bg-green-600 transition">Finish Setup</button>
-            )}
+        {step === 1 && (
+          <div className="space-y-3">
+            <h1 className="text-[28px] font-bold font-display text-text">
+              Welcome to SpeechGood
+            </h1>
+            <p className="text-[16px] text-muted">
+              Let&apos;s set a comfortable daily pace together. You can change anything later.
+            </p>
           </div>
-        </motion.div>
+        )}
+
+        {step === 2 && (
+          <div className="space-y-5">
+            <h1 className="text-[26px] font-bold font-display text-text">
+              Which language do you prefer?
+            </h1>
+            <div className="grid grid-cols-2 gap-3">
+              {['Hindi', 'English'].map((lang) => {
+                const selected = preferences.languagePreference === lang;
+                return (
+                  <Card
+                    key={lang}
+                    onClick={() => setPreferences({ ...preferences, languagePreference: lang })}
+                    className={`p-5 text-center font-display font-semibold text-[18px] ${
+                      selected ? 'border-primary bg-primary-soft/50 text-primary-text' : ''
+                    }`}
+                  >
+                    {lang}
+                  </Card>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {step === 3 && (
+          <div className="space-y-5">
+            <h1 className="text-[26px] font-bold font-display text-text">
+              What do you want to work on?
+            </h1>
+            <div className="grid grid-cols-2 gap-3">
+              {GOALS_OPTIONS.map((goal) => {
+                const isSelected = preferences.speechGoals.includes(goal.id);
+                return (
+                  <button
+                    key={goal.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => toggleGoal(goal.id)}
+                    className={`p-4 min-h-[84px] rounded-tile border text-left flex flex-col justify-between transition cursor-pointer ${
+                      isSelected
+                        ? 'border-primary bg-primary-soft text-primary-text'
+                        : 'border-border bg-surface text-text hover:bg-surface-soft'
+                    }`}
+                  >
+                    <span className="flex justify-end w-full">
+                      {isSelected && <Check size={16} strokeWidth={2.5} />}
+                    </span>
+                    <span className="text-[15px] font-semibold leading-tight">{goal.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {step === 4 && (
+          <div className="space-y-6">
+            <h1 className="text-[26px] font-bold font-display text-text">
+              Daily practice time
+            </h1>
+            <div className="space-y-4">
+              <p className="text-[40px] font-bold font-display text-primary-text tabular-nums">
+                {preferences.practiceTime} min
+              </p>
+              <input
+                type="range"
+                aria-label="Daily practice minutes"
+                min="5"
+                max="60"
+                step="5"
+                value={preferences.practiceTime}
+                onChange={(e) =>
+                  setPreferences({ ...preferences, practiceTime: parseInt(e.target.value, 10) })
+                }
+                className="w-full cursor-pointer"
+              />
+              <div className="flex justify-between text-[13px] text-muted">
+                <span>5 min</span>
+                <span>30 min</span>
+                <span>60 min</span>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Fixed Bottom Controls */}
+      <div className="w-full max-w-[440px] mx-auto flex items-center justify-between gap-3 pb-2">
+        {step > 1 ? (
+          <Button variant="secondary" onClick={handleBack}>
+            Back
+          </Button>
+        ) : (
+          <div />
+        )}
+
+        {step < 4 ? (
+          <Button variant="primary" onClick={handleNext} className={step === 1 ? 'w-full' : ''}>
+            {step === 1 ? 'Get started' : 'Continue'}
+          </Button>
+        ) : (
+          <Button variant="primary" onClick={handleFinish}>
+            Finish setup
+          </Button>
+        )}
       </div>
     </div>
   );

@@ -1,357 +1,81 @@
-// src/components/views/VarnmalaView.jsx - Matching ExercisesView color template
+// src/components/views/VarnmalaView.jsx
 
-import { memo, useMemo, useCallback, useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { formatTime } from "../../utilities/helpers";
-import { FaPlay, FaPause, FaSave, FaCheckCircle, FaArrowLeft } from "react-icons/fa";
-import { useSpeechRecognition } from "../../hooks/useSpeechRecognition";
-import { useNavigate } from "react-router-dom";
-import ExercisesView from "./ExercisesView";
-import BackButton from "../ui/BackButton";
+import React, { memo, useMemo, useCallback, useEffect, useState } from 'react';
+import { Mic, Pause, Check, Volume2 } from 'lucide-react';
+import { formatTime } from '../../utilities/helpers';
+import { useSpeechRecognition } from '../../hooks/useSpeechRecognition';
+import ExercisesView from './ExercisesView';
+import BackButton from '../ui/BackButton';
+import Card from '../ui/Card';
+import Tabs from '../ui/Tabs';
+import Button from '../ui/Button';
+import VoiceLine from '../ui/VoiceLine';
 
-// Varnmala data - memoized outside component
 const VARNMALA_DATA = {
-  swar: ["अ", "आ", "इ", "ई", "उ", "ऊ", "ऋ", "ए", "ऐ", "ओ", "औ", "अं", "अः"],
+  swar: ['अ', 'आ', 'इ', 'ई', 'उ', 'ऊ', 'ऋ', 'ए', 'ऐ', 'ओ', 'औ', 'अं', 'अः'],
   vyanjan: [
-    "क",
-    "ख",
-    "ग",
-    "घ",
-    "ङ",
-    "च",
-    "छ",
-    "ज",
-    "झ",
-    "ञ",
-    "ट",
-    "ठ",
-    "ड",
-    "ढ",
-    "ण",
-    "त",
-    "थ",
-    "द",
-    "ध",
-    "न",
-    "प",
-    "फ",
-    "ब",
-    "भ",
-    "म",
-    "य",
-    "र",
-    "ल",
-    "व",
-    "श",
-    "ष",
-    "स",
-    "ह",
+    'क', 'ख', 'ग', 'घ', 'ङ',
+    'च', 'छ', 'ज', 'झ', 'ञ',
+    'ट', 'ठ', 'ड', 'ढ', 'ण',
+    'त', 'थ', 'द', 'ध', 'न',
+    'प', 'फ', 'ब', 'भ', 'म',
+    'य', 'र', 'ल', 'व',
+    'श', 'ष', 'स', 'ह',
   ],
-  sanyukt: ["क्ष", "त्र", "ज्ञ"],
+  sanyukt: ['क्ष', 'त्र', 'ज्ञ'],
 };
 
-// Color schemes matching ExercisesView
-const sectionColors = {
-  swar: {
-    gradient: "from-violet-500 to-purple-600",
-    bg: "bg-violet-500",
-    glow: "shadow-violet-500/30",
-    text: "text-violet-500",
-  },
-  vyanjan: {
-    gradient: "from-cyan-500 to-blue-600",
-    bg: "bg-cyan-500",
-    glow: "shadow-cyan-500/30",
-    text: "text-cyan-500",
-  },
-  sanyukt: {
-    gradient: "from-pink-500 to-rose-600",
-    bg: "bg-pink-500",
-    glow: "shadow-pink-500/30",
-    text: "text-pink-500",
-  },
+const TOTAL_LETTERS =
+  VARNMALA_DATA.swar.length + VARNMALA_DATA.vyanjan.length + VARNMALA_DATA.sanyukt.length;
+
+const speakHindiLetter = (char) => {
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(char);
+    utterance.lang = 'hi-IN';
+    utterance.rate = 0.75;
+    window.speechSynthesis.speak(utterance);
+  }
 };
 
-// Animation variants
-const containerVariants = {
-  hidden: { opacity: 0 },
-  visible: { opacity: 1, transition: { staggerChildren: 0.08 } },
-};
-
-const itemVariants = {
-  hidden: { opacity: 0 },
-  visible: { opacity: 1, transition: { duration: 0.5, ease: "easeInOut" } },
-};
-
-const tabVariants = {
-  hidden: { opacity: 0, y: 10 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.3, staggerChildren: 0.08 } },
-  exit: { opacity: 0, y: -10, transition: { duration: 0.3 } }
-};
-
-const letterVariants = {
-  hidden: { opacity: 0, scale: 0.8 },
-  visible: {
-    opacity: 1,
-    scale: 1,
-    transition: { type: "spring", stiffness: 300, damping: 20 },
-  },
-};
-
-// Letter Card Component - Memoized for performance
-const LetterCard = memo(({ char, category, isSpoken }) => {
-  const colors = sectionColors[category];
-
-  return (
-    <motion.div
-      variants={letterVariants}
-      whileHover={{ scale: 1.08, y: -3 }}
-      whileTap={{ scale: 0.95 }}
-      className="group relative"
-      tabIndex={0}
-      aria-label={`Hindi letter ${char} ${isSpoken ? "- Spoken correctly" : ""}`}
-      role="listitem"
-    >
-      {/* Glow effect on hover */}
-      <div
-        className={`absolute -inset-1 bg-gradient-to-r ${colors.gradient} rounded-2xl blur opacity-0 group-hover:opacity-40 transition-opacity duration-300 pointer-events-none`}
-      />
-
-      {/* Card */}
-      <div
-        className={`relative p-3.5 sm:p-4 rounded-2xl ${
-          isSpoken
-            ? "bg-emerald-500/10 dark:bg-emerald-950/50 border-emerald-500/40 text-emerald-600 dark:text-emerald-400 shadow-emerald-500/10"
-            : "bg-white/90 dark:bg-slate-800/90 border-slate-200/80 dark:border-slate-700/80 shadow-md hover:shadow-xl text-slate-800 dark:text-white"
-        } border backdrop-blur-xl transition-all duration-300 cursor-pointer flex items-center justify-center min-w-[3.5rem] sm:min-w-[4rem] min-h-[3.5rem] sm:min-h-[4rem]`}
-      >
-        {/* Top gradient accent */}
-        <div
-          className={`absolute top-0 left-0 right-0 h-1 bg-gradient-to-r ${isSpoken ? "from-emerald-400 to-green-500" : colors.gradient} rounded-t-2xl`}
-        />
-
-        <span
-          aria-hidden="true"
-          className={`text-2xl sm:text-3xl font-display font-black tracking-tight ${
-            isSpoken
-              ? "text-emerald-600 dark:text-emerald-400"
-              : `bg-gradient-to-br ${colors.gradient} bg-clip-text text-transparent`
-          }`}
-        >
-          {char}
-        </span>
-        {isSpoken && (
-          <div className="absolute -top-1.5 -right-1.5">
-            <FaCheckCircle className="text-emerald-500 text-sm bg-white dark:bg-slate-900 rounded-full shadow-sm" />
-          </div>
-        )}
-      </div>
-    </motion.div>
-  );
-});
-
-LetterCard.displayName = "LetterCard";
-
-// Section Header Component
-const SectionHeader = memo(({ title, subtitle, color }) => (
-  <div className="flex items-center gap-3 mb-5">
-    <div className={`w-2 h-7 rounded-full bg-gradient-to-b ${color}`} />
-    <div>
-      <h4 className="text-lg sm:text-xl font-display font-black text-slate-900 dark:text-white tracking-tight">
-        {title}
-      </h4>
-      <p className="text-xs font-bold text-slate-500 dark:text-slate-400">{subtitle}</p>
-    </div>
-  </div>
+const LetterTile = memo(({ char, isSpoken, onSpeak }) => (
+  <button
+    type="button"
+    lang="hi"
+    onClick={() => onSpeak(char)}
+    aria-label={`Hindi letter ${char}${isSpoken ? ', spoken' : ''}. Tap to hear`}
+    className={`relative w-14 h-14 rounded-tile border flex items-center justify-center text-[24px] font-semibold font-display leading-[1.3] transition cursor-pointer ${
+      isSpoken
+        ? 'bg-success-soft text-success border-success/40'
+        : 'bg-surface text-text border-border hover:border-primary/40 hover:bg-surface-soft'
+    }`}
+  >
+    <span>{char}</span>
+    {isSpoken && (
+      <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-success text-white flex items-center justify-center">
+        <Check size={12} strokeWidth={2.5} />
+      </span>
+    )}
+  </button>
 ));
 
-SectionHeader.displayName = "SectionHeader";
-
-// Varnmala Display Component - Memoized
-const VarnmalaDisplay = memo(({ transcript }) => {
-  const isCharSpoken = useCallback(
-    (char) => {
-      if (!transcript) return false;
-      return transcript.includes(char);
-    },
-    [transcript],
-  );
-
-  return (
-    <motion.div
-      variants={itemVariants}
-      initial="hidden"
-      animate="visible"
-      exit={{ opacity: 0, y: -20 }}
-      className="relative overflow-hidden rounded-3xl bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 shadow-2xl backdrop-blur-2xl transition-colors"
-    >
-      {/* Top gradient accent bar */}
-      <div className="h-2 bg-gradient-to-r from-violet-500 via-cyan-500 to-pink-500" />
-
-      <div className="p-6 sm:p-10 space-y-10">
-        {/* Header */}
-        <div className="text-center space-y-1.5">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-purple-500/10 dark:bg-purple-950/80 border border-purple-500/20 text-purple-600 dark:text-purple-300 text-xs font-extrabold uppercase tracking-wider">
-            <span className="w-2 h-2 bg-purple-500 rounded-full animate-pulse" />
-            Hindi Alphabet • Devanagari Script
-          </div>
-          <h3 className="text-2xl sm:text-4xl font-display font-black text-slate-900 dark:text-white tracking-tight">
-            Varnmala Interactive Chart
-          </h3>
-        </div>
-
-        {/* Swar Section */}
-        <div>
-          <SectionHeader
-            title="Vowels"
-            subtitle="Swar (13)"
-            color="from-violet-500 to-purple-600"
-          />
-          <motion.div
-            role="list"
-            variants={containerVariants}
-            initial="hidden"
-            animate="visible"
-            className="flex flex-wrap justify-center gap-2.5 sm:gap-3.5"
-          >
-            {VARNMALA_DATA.swar.map((char, index) => (
-              <LetterCard
-                key={`swar-${index}`}
-                char={char}
-                category="swar"
-                isSpoken={isCharSpoken(char)}
-              />
-            ))}
-          </motion.div>
-        </div>
-
-        {/* Vyanjan Section */}
-        <div>
-          <SectionHeader
-            title="Consonants"
-            subtitle="Vyanjan (33)"
-            color="from-cyan-500 to-blue-600"
-          />
-          <motion.div
-            role="list"
-            variants={containerVariants}
-            initial="hidden"
-            animate="visible"
-            className="flex flex-wrap justify-center gap-2.5 sm:gap-3.5"
-          >
-            {VARNMALA_DATA.vyanjan.map((char, index) => (
-              <LetterCard
-                key={`vyanjan-${index}`}
-                char={char}
-                category="vyanjan"
-                isSpoken={isCharSpoken(char)}
-              />
-            ))}
-          </motion.div>
-        </div>
-
-        {/* Sanyukt Akshar Section */}
-        <div>
-          <SectionHeader
-            title="Conjuncts"
-            subtitle="Sanyukt Akshar (3)"
-            color="from-pink-500 to-rose-600"
-          />
-          <motion.div
-            role="list"
-            variants={containerVariants}
-            initial="hidden"
-            animate="visible"
-            className="flex flex-wrap justify-center gap-2 md:gap-3"
-          >
-            {VARNMALA_DATA.sanyukt.map((char, index) => (
-              <LetterCard
-                key={`sanyukt-${index}`}
-                char={char}
-                category="sanyukt"
-                isSpoken={isCharSpoken(char)}
-              />
-            ))}
-          </motion.div>
-        </div>
-      </div>
-    </motion.div>
-  );
-});
-
-VarnmalaDisplay.displayName = "VarnmalaDisplay";
-
-// Timer Ring Component - Matching ExercisesView style
-const TimerRing = memo(({ time, isRunning }) => {
-  const progress = useMemo(() => Math.min(time / 600, 1), [time]);
-
-  return (
-    <div className="relative w-48 h-48 md:w-56 md:h-56">
-      <svg className="w-full h-full -rotate-90" viewBox="0 0 120 120">
-        {/* Background track */}
-        <circle
-          cx="60"
-          cy="60"
-          r="54"
-          fill="none"
-          strokeWidth="8"
-          className="text-slate-200 dark:text-slate-700"
-          stroke="currentColor"
-        />
-        {/* Progress arc */}
-        <circle
-          cx="60"
-          cy="60"
-          r="54"
-          fill="none"
-          strokeWidth="8"
-          strokeLinecap="round"
-          className="text-purple-500"
-          stroke="currentColor"
-          strokeDasharray={`${progress * 339} 339`}
-          style={{ transition: "stroke-dasharray 0.1s ease" }}
-        />
-      </svg>
-
-      {/* Timer display */}
-      <div className="absolute inset-0 flex flex-col items-center justify-center gap-1">
-        <span
-          aria-live="polite"
-          className={`text-3xl md:text-4xl font-bold font-mono tracking-wider ${isRunning ? "text-slate-800 dark:text-white" : "text-slate-600 dark:text-slate-300"}`}
-        >
-          {formatTime(time)}
-        </span>
-        {isRunning && (
-          <span className="text-[10px] text-green-500 font-medium flex items-center gap-1">
-            <span className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse" />
-            Running
-          </span>
-        )}
-      </div>
-    </div>
-  );
-});
-
-TimerRing.displayName = "TimerRing";
+LetterTile.displayName = 'LetterTile';
 
 const VarnmalaView = ({
   varnmalaTimer,
-  showVarnmala,
   startVarnmalaTimer,
   pauseVarnmalaTimer,
   stopVarnmalaTimer,
   embedded = false,
-  ...commonProps // to pass to ExercisesView
+  ...commonProps
 }) => {
   const [activeTab, setActiveTab] = useState('swar');
   const {
-    isListening,
     startListening,
     stopListening,
     fullTranscript,
     resetTranscript,
-  } = useSpeechRecognition("hi-IN");
-  const navigate = useNavigate();
+  } = useSpeechRecognition('hi-IN');
 
   useEffect(() => {
     return () => {
@@ -359,15 +83,27 @@ const VarnmalaView = ({
     };
   }, []);
 
+  const isCharSpoken = useCallback(
+    (char) => {
+      if (!fullTranscript) return false;
+      return fullTranscript.includes(char);
+    },
+    [fullTranscript]
+  );
+
+  const recognizedCount = useMemo(() => {
+    if (!fullTranscript) return 0;
+    const all = [...VARNMALA_DATA.swar, ...VARNMALA_DATA.vyanjan, ...VARNMALA_DATA.sanyukt];
+    return all.filter((ch) => fullTranscript.includes(ch)).length;
+  }, [fullTranscript]);
+
   const handleStart = () => {
     try {
-      resetTranscript();
+      if (varnmalaTimer.time === 0) resetTranscript();
       startListening();
       startVarnmalaTimer();
-    } catch (err) {
-      console.error(err);
+    } catch {
       startVarnmalaTimer();
-      startListening();
     }
   };
 
@@ -376,194 +112,198 @@ const VarnmalaView = ({
     pauseVarnmalaTimer();
   };
 
-  const handleRecord = useCallback(() => {
+  const handleSave = useCallback(() => {
     stopListening();
     stopVarnmalaTimer(true);
   }, [stopVarnmalaTimer, stopListening]);
 
   return (
-    <motion.div
-      variants={containerVariants}
-      initial="hidden"
-      animate="visible"
-      className={embedded ? "space-y-6 pb-4" : "space-y-10"}
-    >
+    <div className="max-w-[1040px] mx-auto space-y-6 pb-20 lg:pb-0">
       {!embedded && (
-        <motion.div variants={itemVariants} className="w-full flex justify-start">
-          <BackButton />
-        </motion.div>
-      )}
-
-      {!embedded && (
-        <motion.div variants={itemVariants} className="text-center space-y-3 -mt-4">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 text-sm font-medium">
-            <span className="w-2 h-2 bg-purple-500 rounded-full animate-pulse" />
-            Alphabet & Sounds
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <BackButton />
+            <div>
+              <h1 className="text-[26px] lg:text-[34px] font-bold font-display text-text leading-[1.25]">
+                Varnmala &amp; Swar
+              </h1>
+              <p className="text-[14px] text-muted">
+                Practice sustained sounds or recite the Hindi alphabet calmly.
+              </p>
+            </div>
           </div>
-          <h2 className="text-4xl font-display font-extrabold text-slate-800 dark:text-white">
-            Varnmala & Swar
-          </h2>
-          <p className="text-slate-500 dark:text-slate-400 text-lg max-w-2xl mx-auto font-display">
-            Practice your pronunciation and consistency.
-          </p>
-        </motion.div>
-      )}
 
-      {/* Tabs */}
-      <div className="flex overflow-x-auto hide-scrollbar gap-2 p-1 bg-slate-100 dark:bg-slate-800 rounded-2xl w-full max-w-md mx-auto shadow-inner">
-        <button
-          onClick={() => setActiveTab('swar')}
-          className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-bold whitespace-nowrap transition-all ${activeTab === 'swar'
-            ? 'bg-white dark:bg-slate-700 text-purple-600 dark:text-purple-400 shadow-sm'
-            : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
-            }`}
-        >
-          Swar Practice
-        </button>
-        <button
-          onClick={() => setActiveTab('alphabet')}
-          className={`flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-bold whitespace-nowrap transition-all ${activeTab === 'alphabet'
-            ? 'bg-white dark:bg-slate-700 text-purple-600 dark:text-purple-400 shadow-sm'
-            : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
-            }`}
-        >
-          Varnmala
-        </button>
-      </div>
-
-      {activeTab === 'swar' && (
-        <motion.div
-          key="swar-tab"
-          variants={tabVariants}
-          initial="hidden"
-          animate="visible"
-          exit="exit"
-        >
-          <ExercisesView embedded={true} {...commonProps} />
-        </motion.div>
-      )}
-
-      {activeTab === 'alphabet' && (
-        <motion.div
-          key="alphabet-tab"
-          variants={tabVariants}
-          initial="hidden"
-          animate="visible"
-          exit="exit"
-          className="space-y-10"
-        >
-
-      <motion.div variants={itemVariants} className="text-center space-y-3 -mt-4">
-        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 text-sm font-medium">
-          <span className="w-2 h-2 bg-purple-500 rounded-full animate-pulse" />
-          Alphabet Practice
-        </div>
-        <h2 className="text-4xl font-display font-extrabold text-slate-800 dark:text-white">
-          Alphabet Practice
-        </h2>
-        <p className="text-slate-500 dark:text-slate-400 text-lg max-w-2xl mx-auto font-display">
-          Track your speed and consistency while reciting the Hindi alphabet
-        </p>
-      </motion.div>
-
-      {/* Timer Card */}
-      <motion.div
-        variants={itemVariants}
-        className="relative overflow-hidden rounded-3xl bg-white dark:bg-slate-800 border border-slate-200/50 dark:border-slate-700/50 shadow-xl max-w-md mx-auto"
-      >
-        {/* Top gradient accent bar */}
-        <div className="h-2 bg-gradient-to-r from-purple-500 to-pink-500" />
-
-        <div className="p-6 md:p-8 flex flex-col items-center gap-6">
-          <TimerRing
-            time={varnmalaTimer.time}
-            isRunning={varnmalaTimer.isRunning}
+          <Tabs
+            value={activeTab}
+            onChange={setActiveTab}
+            ariaLabel="Practice type"
+            items={[
+              { value: 'swar', label: 'Swar' },
+              { value: 'alphabet', label: 'Varnmala' },
+            ]}
           />
-
-          <div className="h-16 flex flex-col items-center justify-center w-full max-w-[280px]">
-            <div className="h-10" />
-          </div>
-
-          {/* Control Buttons */}
-          <div className="flex flex-wrap justify-center gap-3">
-            {/* Play button */}
-            <motion.button
-              aria-label="Start Varnmala Practice"
-              onClick={handleStart}
-              disabled={varnmalaTimer.isRunning}
-              className={`w-12 h-12 rounded-xl flex items-center justify-center text-white font-medium shadow-lg transition-all ${varnmalaTimer.isRunning
-                  ? "bg-slate-300 dark:bg-slate-600 cursor-not-allowed opacity-50"
-                  : "bg-gradient-to-br from-emerald-500 to-green-600 hover:shadow-emerald-500/40 hover:scale-105"
-                }`}
-              whileTap={{ scale: 0.95 }}
-            >
-              <FaPlay className="ml-0.5" />
-            </motion.button>
-
-            {/* Pause button */}
-            <motion.button
-              aria-label="Pause Varnmala Practice"
-              onClick={handlePause}
-              disabled={!varnmalaTimer.isRunning}
-              className={`w-12 h-12 rounded-xl flex items-center justify-center text-white font-medium shadow-lg transition-all ${!varnmalaTimer.isRunning
-                  ? "bg-slate-300 dark:bg-slate-600 cursor-not-allowed opacity-50"
-                  : "bg-gradient-to-br from-amber-500 to-orange-600 hover:shadow-amber-500/40 hover:scale-105"
-                }`}
-              whileTap={{ scale: 0.95 }}
-            >
-              <FaPause />
-            </motion.button>
-
-            {/* Save button */}
-            <motion.button
-              aria-label="Save Practice Session"
-              onClick={handleRecord}
-              disabled={varnmalaTimer.time === 0}
-              className={`w-12 h-12 rounded-xl flex items-center justify-center text-white font-medium shadow-lg transition-all ${varnmalaTimer.time === 0
-                  ? "bg-slate-300 dark:bg-slate-600 cursor-not-allowed opacity-50"
-                  : "bg-gradient-to-br from-purple-500 to-pink-600 hover:shadow-purple-500/40 hover:scale-105"
-                }`}
-              whileTap={{ scale: 0.95 }}
-            >
-              <FaSave />
-            </motion.button>
-          </div>
         </div>
-      </motion.div>
-
-      {/* Content Grid */}
-      <div className="flex flex-col lg:flex-row gap-6 lg:gap-8 justify-center">
-        {/* Varnmala Display */}
-        <div className="max-w-4xl mx-auto w-full">
-          <AnimatePresence mode="wait">
-            {showVarnmala && <VarnmalaDisplay transcript={fullTranscript} />}
-          </AnimatePresence>
-        </div>
-      </div>
-
-      {/* Tip section - matching ExercisesView */}
-      <motion.div
-        variants={itemVariants}
-        className="mt-8 p-6 rounded-2xl bg-gradient-to-r from-purple-50 to-pink-50 dark:from-purple-900/20 dark:to-pink-900/20 border border-purple-200/50 dark:border-purple-700/50"
-      >
-        <div className="flex items-start gap-4">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center text-white text-lg flex-shrink-0">
-            💡
-          </div>
-          <div>
-            <h4 className="font-bold text-slate-800 dark:text-white mb-1">
-              Pro Tip
-            </h4>
-            <p className="text-sm text-slate-600 dark:text-slate-400">
-              Practice reciting the full alphabet smoothly. Focus on clear
-              pronunciation and try to improve your time with each session!
-            </p>
-          </div>
-        </div>
-      </motion.div>
-      </motion.div>
       )}
-    </motion.div>
+
+      {activeTab === 'swar' ? (
+        <ExercisesView embedded={true} {...commonProps} />
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-[320px_1fr] gap-6 items-start">
+          {/* Desktop Sticky Timer Panel */}
+          <aside className="hidden lg:block sticky top-24">
+            <Card className="flex flex-col items-center text-center gap-5">
+              <span className="text-[44px] font-medium tabular-nums leading-none text-text">
+                {formatTime(varnmalaTimer.time)}
+              </span>
+
+              <VoiceLine
+                state={varnmalaTimer.isRunning ? 'recording' : varnmalaTimer.time > 0 ? 'ready' : 'idle'}
+                level={0.5}
+                width={220}
+                height={36}
+              />
+
+              <Button
+                variant="record"
+                onClick={varnmalaTimer.isRunning ? handlePause : handleStart}
+                aria-label={varnmalaTimer.isRunning ? 'Pause practice' : 'Start voice capture'}
+              >
+                {varnmalaTimer.isRunning ? (
+                  <Pause size={26} strokeWidth={1.75} />
+                ) : (
+                  <Mic size={26} strokeWidth={1.75} />
+                )}
+              </Button>
+
+              <div className="flex items-center gap-2.5 w-full">
+                <Button
+                  variant="secondary"
+                  onClick={handlePause}
+                  disabled={!varnmalaTimer.isRunning}
+                  className="flex-1"
+                >
+                  Pause
+                </Button>
+                <Button
+                  variant="primary"
+                  onClick={handleSave}
+                  disabled={varnmalaTimer.time === 0}
+                  className="flex-1"
+                >
+                  Save session
+                </Button>
+              </div>
+
+              <p className="text-[14px] font-medium text-muted tabular-nums">
+                {recognizedCount} of {TOTAL_LETTERS} said
+              </p>
+            </Card>
+          </aside>
+
+          {/* Always-visible Interactive Letter Chart */}
+          <div className="space-y-6">
+            <Card className="space-y-7">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div>
+                  <h2 className="text-[20px] font-semibold font-display text-text">
+                    Devanagari chart
+                  </h2>
+                  <p className="text-[13px] text-muted flex items-center gap-1.5">
+                    <Volume2 size={14} strokeWidth={1.75} />
+                    <span>Tap any letter to hear it</span>
+                  </p>
+                </div>
+                <span className="lg:hidden text-[13px] font-semibold text-primary-text tabular-nums">
+                  {recognizedCount} of {TOTAL_LETTERS} said
+                </span>
+              </div>
+
+              <div className="space-y-3">
+                <h3 className="text-[16px] font-semibold font-display text-muted">
+                  Swar ({VARNMALA_DATA.swar.length})
+                </h3>
+                <div className="flex flex-wrap gap-2.5">
+                  {VARNMALA_DATA.swar.map((char) => (
+                    <LetterTile
+                      key={char}
+                      char={char}
+                      isSpoken={isCharSpoken(char)}
+                      onSpeak={speakHindiLetter}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <h3 className="text-[16px] font-semibold font-display text-muted">
+                  Vyanjan ({VARNMALA_DATA.vyanjan.length})
+                </h3>
+                <div className="flex flex-wrap gap-2.5">
+                  {VARNMALA_DATA.vyanjan.map((char) => (
+                    <LetterTile
+                      key={char}
+                      char={char}
+                      isSpoken={isCharSpoken(char)}
+                      onSpeak={speakHindiLetter}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <h3 className="text-[16px] font-semibold font-display text-muted">
+                  Sanyukt Akshar ({VARNMALA_DATA.sanyukt.length})
+                </h3>
+                <div className="flex flex-wrap gap-2.5">
+                  {VARNMALA_DATA.sanyukt.map((char) => (
+                    <LetterTile
+                      key={char}
+                      char={char}
+                      isSpoken={isCharSpoken(char)}
+                      onSpeak={speakHindiLetter}
+                    />
+                  ))}
+                </div>
+              </div>
+            </Card>
+          </div>
+
+          {/* Mobile Compact Pinned Timer Bar above BottomNav */}
+          <div className="lg:hidden fixed bottom-[68px] left-3 right-3 z-30 bg-surface border border-border rounded-card shadow-floating px-4 py-2.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="text-[20px] font-medium tabular-nums text-text">
+                {formatTime(varnmalaTimer.time)}
+              </span>
+              <VoiceLine
+                state={varnmalaTimer.isRunning ? 'recording' : 'idle'}
+                level={0.45}
+                width={68}
+                height={24}
+              />
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                aria-label={varnmalaTimer.isRunning ? 'Pause practice' : 'Start practice'}
+                onClick={varnmalaTimer.isRunning ? handlePause : handleStart}
+                className="w-11 h-11 rounded-full bg-primary text-white flex items-center justify-center cursor-pointer"
+              >
+                {varnmalaTimer.isRunning ? <Pause size={18} /> : <Mic size={18} />}
+              </button>
+              <Button
+                variant="soft"
+                onClick={handleSave}
+                disabled={varnmalaTimer.time === 0}
+                className="!min-h-11 !px-3.5 text-[14px]"
+              >
+                Save
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 };
 

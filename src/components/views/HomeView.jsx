@@ -1,268 +1,347 @@
-// src/components/views/HomeView.jsx - Modern Responsive Dashboard
+// src/components/views/HomeView.jsx
 
 import React, { useMemo, memo } from 'react';
-import { motion } from 'framer-motion';
 import {
-  FaFire,
-  FaCalendarCheck,
-  FaArrowRight,
-  FaFeatherAlt,
-  FaBookReader,
-  FaWind,
-  FaMicrophone,
-  FaPlay,
-  FaGraduationCap,
-} from 'react-icons/fa';
-import { getPhaseForDay, PROGRAM_DATA } from '../../data/programData';
+  Flame,
+  Feather,
+  BookOpen,
+  Wind,
+  Repeat,
+  ArrowRight,
+  Award,
+  Target,
+  Check,
+} from 'lucide-react';
+import { getPhaseForDay, getWeekForDay, getDayData, getDayTotalDuration, PROGRAM_DATA } from '../../data/programData';
+import { useGamification } from '../../hooks/useGamification';
+import Card from '../ui/Card';
+import Button from '../ui/Button';
+import ProgressBar from '../ui/ProgressBar';
 
-// Get time-based greeting
 const getGreeting = () => {
   const hour = new Date().getHours();
-  if (hour < 12) return { text: "Good Morning", emoji: "☀️" };
-  if (hour < 17) return { text: "Good Afternoon", emoji: "🌤️" };
-  if (hour < 21) return { text: "Good Evening", emoji: "🌆" };
-  return { text: "Good Night", emoji: "🌙" };
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
 };
 
-const containerVariants = {
-  hidden: { opacity: 0 },
-  visible: { opacity: 1, transition: { staggerChildren: 0.08 } }
-};
+const QUICK_MODULES = [
+  {
+    id: 'easy-onset',
+    title: 'Easy Onset',
+    subtitle: 'Soft syllable starts',
+    icon: Feather,
+    tileClass: 'bg-[#FBE1EE] text-[#B12F72] dark:bg-[#B12F72]/20 dark:text-[#F48FB1]',
+  },
+  {
+    id: 'stories',
+    title: 'Stories',
+    subtitle: 'Guided fluency reading',
+    icon: BookOpen,
+    tileClass: 'bg-[#FCEBD5] text-[#A8520A] dark:bg-[#A8520A]/20 dark:text-[#FDBA74]',
+  },
+  {
+    id: 'breathing',
+    title: 'Breathing',
+    subtitle: 'Calm breath support',
+    icon: Wind,
+    tileClass: 'bg-[#D9F0F2] text-[#0E7180] dark:bg-[#0E7180]/20 dark:text-[#5FD3E2]',
+  },
+  {
+    id: 'twisters',
+    title: 'Twisters',
+    subtitle: 'Gentle articulation',
+    icon: Repeat,
+    tileClass: 'bg-[#DFE9FB] text-[#2D5FC4] dark:bg-[#2D5FC4]/20 dark:text-[#82A8F8]',
+  },
+];
 
-const itemVariants = {
-  hidden: { y: 20, opacity: 0 },
-  visible: { y: 0, opacity: 1, transition: { duration: 0.4, ease: "easeOut" } }
-};
-
-const HomeView = ({ user, records, setCurrentView, userSettings }) => {
+const HomeView = ({ user, records, setCurrentView, userSettings, streak = 0 }) => {
   const greeting = useMemo(() => getGreeting(), []);
-  const firstName = user?.displayName?.split(' ')[0] || user?.email?.split('@')[0] || 'User';
-  
-  const stats = useMemo(() => {
-    if (!records) return { streak: 0 };
-    const allRecords = [...(records.sounds || []), ...(records.varnmala || []), ...(records.stories || [])];
-    if (allRecords.length === 0) return { streak: 0 };
+  const firstName = user?.displayName?.split(' ')[0] || user?.email?.split('@')[0] || 'friend';
 
-    const practiceDates = [...new Set(allRecords.map(r => 
+  const gamification = useGamification(records, { streak });
+
+  // Last 7 calendar days starting Monday -> Sunday for current week
+  const weekDays = useMemo(() => {
+    const allRecords = [
+      ...(records?.sounds || []),
+      ...(records?.varnmala || []),
+      ...(records?.stories || []),
+    ];
+    const practicedSet = new Set(
+      allRecords.map((r) =>
         new Date(r.timestamp?.seconds ? r.timestamp.seconds * 1000 : r.timestamp).toDateString()
-    ))];
-    
-    let streak = 0;
-    if (practiceDates.length > 0) {
-        const sortedDates = practiceDates.map(d => new Date(d)).sort((a, b) => b - a);
-        const today = new Date();
-        today.setHours(0,0,0,0);
-        const yesterday = new Date(today);
-        yesterday.setDate(today.getDate() - 1);
+      )
+    );
 
-        if (sortedDates[0].getTime() === today.getTime() || sortedDates[0].getTime() === yesterday.getTime()) {
-            streak = 1;
-            for (let i = 1; i < sortedDates.length; i++) {
-                const dayBefore = new Date(sortedDates[i-1]);
-                dayBefore.setDate(dayBefore.getDate() - 1);
-                if (dayBefore.toDateString() === sortedDates[i].toDateString()) {
-                    streak++;
-                } else break;
-            }
-        }
-    }
-    return { streak };
+    const today = new Date();
+    const dayOfWeek = today.getDay(); // 0=Sun..6=Sat
+    const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    const labels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+    return labels.map((label, idx) => {
+      const d = new Date(today);
+      d.setDate(today.getDate() + mondayOffset + idx);
+      return {
+        label,
+        done: practicedSet.has(d.toDateString()),
+        isToday: d.toDateString() === today.toDateString(),
+      };
+    });
   }, [records]);
 
-  const QUICK_PRACTICE_TOOLS = [
-    {
-      id: 'easy-onset',
-      title: 'Easy Onset Studio',
-      subtitle: 'Smooth speech & syllable stretch',
-      icon: <FaFeatherAlt />,
-      color: 'from-purple-600 to-indigo-600',
-      badge: 'Popular'
-    },
-    {
-      id: 'stories',
-      title: 'Stories Reader',
-      subtitle: 'Fluency & teleprompter guide',
-      icon: <FaBookReader />,
-      color: 'from-blue-600 to-cyan-600',
-      badge: 'Interactive'
-    },
-    {
-      id: 'breathing',
-      title: 'Paced Breathing',
-      subtitle: 'Breath support & calm pacing',
-      icon: <FaWind />,
-      color: 'from-emerald-600 to-teal-600',
-      badge: 'Therapy'
-    },
-    {
-      id: 'tongue-twisters',
-      title: 'Articulation Practice',
-      subtitle: 'Tongue twisters & clarity',
-      icon: <FaMicrophone />,
-      color: 'from-amber-500 to-orange-600',
-      badge: 'Clarity'
-    }
-  ];
+  const prog = userSettings?.programProgress || { currentDay: 1, completedDays: {} };
+  const currentPhase = getPhaseForDay(prog.currentDay) || PROGRAM_DATA.phases[0];
+  const currentWeek = getWeekForDay(prog.currentDay);
+  const currentDayData = getDayData(prog.currentDay);
+  const totalDayMinutes = getDayTotalDuration(prog.currentDay);
+  const activityCount = currentDayData?.activities?.length || 4;
+  const phaseCompletedCount = currentPhase.days
+    ? currentPhase.days.filter((d) => !!prog.completedDays[d.day]?.completedAt).length
+    : 0;
+  const phasePct = currentPhase.totalDays
+    ? Math.round((phaseCompletedCount / currentPhase.totalDays) * 100)
+    : 0;
 
   return (
-    <motion.div variants={containerVariants} initial="hidden" animate="visible" className="space-y-8 max-w-4xl mx-auto px-3 sm:px-6 pb-16">
-      
-      {/* Top Welcome Header */}
-      <motion.div variants={itemVariants} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
+    <div className="max-w-[1120px] mx-auto space-y-7 lg:space-y-10">
+      {/* Greeting Row */}
+      <div className="flex items-center justify-between gap-4">
         <div>
-          <p className="text-slate-500 dark:text-slate-400 text-xs font-bold flex items-center gap-1.5 mb-1">
-            <span>{greeting.emoji}</span> Welcome back
-          </p>
-          <h1 className="text-3xl sm:text-4xl font-display font-black text-slate-900 dark:text-white tracking-tight">
-            {greeting.text}, <span className="bg-clip-text text-transparent bg-gradient-to-r from-purple-600 to-indigo-600 dark:from-sky-400 dark:to-purple-400">{firstName}</span>
+          <h1 className="text-[26px] lg:text-[34px] font-bold font-display text-text leading-[1.25]">
+            {greeting}, {firstName}
           </h1>
+          <p className="text-[15px] text-muted mt-0.5">Take a calm breath and practice at your own pace.</p>
         </div>
-        
-        {/* Compact Streak Badge */}
-        <div className="flex items-center gap-2.5 px-4 py-2 bg-white/90 dark:bg-slate-900/90 text-amber-500 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-md backdrop-blur-xl shrink-0 self-start sm:self-auto">
-          <FaFire className="text-lg drop-shadow-sm text-amber-500 animate-bounce" />
-          <span className="text-xs font-display font-black text-slate-800 dark:text-slate-200">
-            {stats.streak} Day Streak
-          </span>
+
+        {/* Mobile streak pill */}
+        <div className="lg:hidden inline-flex items-center gap-1.5 px-3.5 h-9 rounded-full bg-surface border border-border shrink-0">
+          <Flame size={16} strokeWidth={2} className="text-reward" />
+          <span className="text-[14px] font-semibold text-text tabular-nums">{streak}</span>
         </div>
-      </motion.div>
+      </div>
 
-      {/* 30-Day Speech Program Hero CTA */}
-      {(() => {
-        const prog = userSettings?.programProgress || { currentDay: 1, completedDays: {} };
-        const currentPhase = getPhaseForDay(prog.currentDay) || PROGRAM_DATA.phases[0];
-        const phaseCompletedCount = currentPhase.days ? currentPhase.days.filter(d => !!prog.completedDays[d.day]?.completedAt).length : 0;
-        const pct = Math.round((phaseCompletedCount / currentPhase.totalDays) * 100);
-        
-        return (
-          <motion.div variants={itemVariants}
-            onClick={() => setCurrentView('program')}
-            className="group relative cursor-pointer p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-purple-600 via-indigo-600 to-blue-600 dark:from-purple-950 dark:via-indigo-950 dark:to-slate-950 text-white shadow-2xl hover:shadow-purple-500/20 border border-purple-400/30 overflow-hidden transition-all duration-300 transform hover:-translate-y-0.5"
-          >
-            {/* Ambient Background Glows */}
-            <div className="absolute -top-32 -right-32 w-80 h-80 bg-white/10 rounded-full blur-[100px] pointer-events-none group-hover:bg-white/20 transition-all duration-500" />
-            <div className="absolute -bottom-32 -left-32 w-80 h-80 bg-purple-500/20 rounded-full blur-[100px] pointer-events-none" />
-
-            <div className="relative z-10 space-y-6">
-              <div className="flex items-start justify-between">
-                <div className="space-y-1.5">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-xl border border-white/20 text-white text-[10px] font-extrabold uppercase tracking-wider font-display shadow-sm">
-                    <FaCalendarCheck size={10} className="text-amber-300" /> Phase {currentPhase.id} • {currentPhase.title}
-                  </div>
-                  <h3 className="text-2xl sm:text-4xl font-display font-black tracking-tight text-white drop-shadow-sm">
-                    Speech Mastery Program
-                  </h3>
-                  <p className="text-purple-100 dark:text-slate-300 text-xs sm:text-sm font-medium">
-                    {currentPhase.description}
-                  </p>
-                </div>
-
-                <div className="w-12 h-12 rounded-2xl bg-white/15 backdrop-blur-xl flex items-center justify-center group-hover:scale-110 group-hover:bg-white/25 transition-all shadow-lg border border-white/20 shrink-0 ml-3">
-                  <FaArrowRight className="text-base group-hover:translate-x-0.5 transition-transform" />
-                </div>
+      {/* Main 8 + 4 Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
+        {/* Left 8 Columns */}
+        <div className="lg:col-span-8 space-y-7">
+          {/* Single Iris Hero Card */}
+          <Card variant="hero" className="p-6 lg:p-8 space-y-5">
+            <div className="flex items-start justify-between gap-4">
+              <div className="space-y-1.5">
+                <p className="text-[13px] font-medium text-white/80">
+                  Your program · Phase {currentPhase.id}
+                </p>
+                <h2 className="text-[22px] lg:text-[26px] font-bold font-display text-white leading-[1.25]">
+                  Day {prog.currentDay}: {currentWeek?.title || currentPhase.title}
+                </h2>
+                <p className="text-[15px] text-white/85">
+                  {activityCount} activities, about {totalDayMinutes} min
+                </p>
               </div>
-              
-              {/* Progress Box */}
-              <div className="bg-black/20 backdrop-blur-xl rounded-2xl p-4 border border-white/15 space-y-2">
-                <div className="flex justify-between items-center font-display">
-                  <span className="text-xs font-black tracking-wide text-white">Day {prog.currentDay} Progress</span>
-                  <span className="text-xs font-black text-emerald-300">{pct}% Phase {currentPhase.id} Completed</span>
+              <button
+                type="button"
+                onClick={() => setCurrentView('program')}
+                className="text-[14px] font-semibold text-white/90 hover:text-white underline underline-offset-4 shrink-0 cursor-pointer min-h-11 px-2"
+              >
+                View path
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-[13px] font-medium text-white/90">
+                <span>Phase {currentPhase.id} progress</span>
+                <span className="tabular-nums">{phasePct}%</span>
+              </div>
+              <div
+                role="progressbar"
+                aria-valuenow={phasePct}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="Program phase progress"
+                className="w-full h-2 rounded-full bg-white/25 overflow-hidden"
+              >
+                <div
+                  className="h-full rounded-full bg-white transition-all duration-500"
+                  style={{ width: `${phasePct}%` }}
+                />
+              </div>
+            </div>
+
+            <div>
+              <Button
+                to={`/program/day/${prog.currentDay}`}
+                className="!bg-white !text-[#6246D9] hover:!bg-white/90 w-full sm:w-auto"
+              >
+                <span>Continue today&apos;s practice</span>
+                <ArrowRight size={18} strokeWidth={1.75} />
+              </Button>
+            </div>
+          </Card>
+
+          {/* Quick Practice 2x2 */}
+          <section aria-labelledby="quick-practice-heading" className="space-y-4">
+            <h2 id="quick-practice-heading" className="text-[20px] lg:text-[24px] font-semibold font-display text-text">
+              Quick practice
+            </h2>
+
+            <div className="grid grid-cols-2 gap-3 lg:gap-4">
+              {QUICK_MODULES.map((mod) => {
+                const Icon = mod.icon;
+                return (
+                  <Card
+                    key={mod.id}
+                    onClick={() => setCurrentView(mod.id)}
+                    className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4"
+                  >
+                    <div
+                      className={`w-11 h-11 rounded-tile flex items-center justify-center shrink-0 ${mod.tileClass}`}
+                    >
+                      <Icon size={20} strokeWidth={1.75} />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-[17px] lg:text-[18px] font-semibold font-display text-text truncate">
+                        {mod.title}
+                      </h3>
+                      <p className="text-[13px] lg:text-[14px] text-muted truncate">
+                        {mod.subtitle}
+                      </p>
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+
+        {/* Right 4 Columns — Streak, Level/XP, Daily Challenge */}
+        <div className="lg:col-span-4 space-y-4">
+          {/* Streak Card */}
+          <Card className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-tile bg-reward/15 text-reward flex items-center justify-center">
+                  <Flame size={22} strokeWidth={2} />
                 </div>
-                <div className="w-full h-2.5 bg-black/30 rounded-full overflow-hidden p-0.5 border border-white/10">
-                  <motion.div 
-                    className="h-full bg-gradient-to-r from-emerald-400 to-teal-300 rounded-full shadow-[0_0_12px_rgba(52,211,153,0.8)]" 
-                    initial={{ width: 0 }}
-                    animate={{ width: `${pct}%` }}
-                    transition={{ duration: 1, ease: "easeOut" }}
-                  />
+                <div>
+                  <p className="text-[24px] font-bold font-display text-text tabular-nums leading-none">
+                    {streak}
+                  </p>
+                  <p className="text-[13px] text-muted">Day streak</p>
                 </div>
               </div>
             </div>
-          </motion.div>
-        );
-      })()}
 
-      {/* Quick Practice Studio Section */}
-      <motion.div variants={itemVariants} className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-display font-black text-slate-900 dark:text-white tracking-tight">
-            Quick Practice Modules
-          </h2>
-          <span className="text-xs font-bold text-slate-500 dark:text-slate-400">Select any tool to start</span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {QUICK_PRACTICE_TOOLS.map((tool) => (
-            <button
-              key={tool.id}
-              onClick={() => setCurrentView(tool.id)}
-              className="p-5 rounded-2xl text-left transition-all duration-300 border border-slate-200/80 dark:border-slate-800 bg-white/80 dark:bg-slate-900/90 hover:bg-slate-50 dark:hover:bg-slate-800/90 text-slate-900 dark:text-white shadow-lg hover:shadow-xl flex items-center justify-between group active:scale-[0.98] backdrop-blur-xl"
-            >
-              <div className="flex items-center gap-4">
-                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shrink-0 bg-gradient-to-tr ${tool.color} text-white shadow-lg group-hover:scale-110 transition-transform`}>
-                  {tool.icon}
+            <div className="grid grid-cols-7 gap-1.5 pt-1">
+              {weekDays.map((day, idx) => (
+                <div key={idx} className="flex flex-col items-center gap-1.5">
+                  <span className="text-[12px] font-medium text-muted">{day.label}</span>
+                  <span
+                    aria-label={`${day.label}: ${day.done ? 'Practiced' : 'Not practiced yet'}`}
+                    className={`w-7 h-7 rounded-full flex items-center justify-center text-[12px] border ${
+                      day.done
+                        ? 'bg-primary text-white border-primary'
+                        : day.isToday
+                          ? 'bg-primary-soft text-primary-text border-primary/40'
+                          : 'bg-surface-soft text-muted border-transparent'
+                    }`}
+                  >
+                    {day.done ? <Check size={14} strokeWidth={2.25} /> : null}
+                  </span>
                 </div>
+              ))}
+            </div>
+          </Card>
 
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h4 className="font-display font-black text-base text-slate-900 dark:text-white group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors">
-                      {tool.title}
-                    </h4>
-                    <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-purple-500/10 dark:bg-purple-500/20 text-purple-600 dark:text-purple-300 border border-purple-500/20">
-                      {tool.badge}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 font-medium truncate mt-0.5">
-                    {tool.subtitle}
-                  </p>
-                </div>
+          {/* Level & XP Card */}
+          <Card className="space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Award size={20} strokeWidth={1.75} className="text-reward" />
+                <span className="text-[17px] font-semibold font-display text-text">
+                  Level {gamification.level}
+                </span>
               </div>
+              <span className="text-[14px] font-semibold text-muted tabular-nums">
+                {gamification.xp} XP
+              </span>
+            </div>
+            <ProgressBar
+              value={gamification.currentXp || 0}
+              max={gamification.xpToNext || 100}
+              label="Level progress"
+            />
+            <p className="text-[13px] text-muted tabular-nums">
+              {Math.max(0, (gamification.xpToNext || 100) - (gamification.currentXp || 0))} XP to Level{' '}
+              {gamification.level + 1}
+            </p>
+          </Card>
 
-              <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 group-hover:bg-purple-600 group-hover:text-white flex items-center justify-center transition-all shrink-0 ml-2 shadow-sm">
-                <FaPlay size={10} className="group-hover:translate-x-0.5 transition-transform" />
-              </div>
-            </button>
-          ))}
+          {/* Today's Challenge */}
+          <Card className="space-y-3">
+            <div className="flex items-center gap-2.5">
+              <Target size={20} strokeWidth={1.75} className="text-primary-text shrink-0" />
+              <h3 className="text-[17px] font-semibold font-display text-text">
+                Today&apos;s challenge
+              </h3>
+            </div>
+            <p className="text-[14px] text-muted">
+              {gamification.dailyChallenge?.description || "Hold sound 'अ' for 5 seconds today."}
+            </p>
+            <ProgressBar
+              value={gamification.dailyChallenge?.progress || 0}
+              max={100}
+              label="Daily challenge progress"
+            />
+            {gamification.dailyChallenge?.isComplete && (
+              <p className="text-[13px] font-semibold text-success">Completed today</p>
+            )}
+          </Card>
         </div>
-      </motion.div>
+      </div>
 
-      {/* Recovery Timeline Card */}
-      <motion.div
-        variants={itemVariants}
-        onClick={() => setCurrentView('education')}
-        className="cursor-pointer p-6 sm:p-7 rounded-3xl bg-white/80 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 text-slate-900 dark:text-white shadow-xl hover:shadow-2xl transition-all group relative overflow-hidden backdrop-blur-xl"
-      >
-        <div className="flex items-center justify-between mb-4">
-          <span className="text-[10px] font-extrabold uppercase tracking-widest px-3 py-1 rounded-full bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 border border-emerald-500/20">
-            Timeline Roadmap
+      {/* Bottom Timeline Strip */}
+      <Card onClick={() => setCurrentView('learn')} className="space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="text-[18px] font-semibold font-display text-text">
+              Your long-term pace
+            </h2>
+            <p className="text-[14px] text-muted">
+              Meaningful change happens over months, one calm day at a time.
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1 text-[14px] font-semibold text-primary-text shrink-0">
+            Learn <ArrowRight size={16} strokeWidth={1.75} />
           </span>
-          <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-500 dark:text-slate-400 group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors">
-            <span>Learn More</span>
-            <FaArrowRight className="group-hover:translate-x-1 transition-transform text-xs" />
-          </div>
         </div>
 
-        <h3 className="text-base sm:text-lg font-display font-black text-slate-900 dark:text-white mb-4">
-          100-Day Commitment Rule 🎯
-        </h3>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center font-display">
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80">
-            <span className="text-sm font-black text-sky-600 dark:text-sky-400 block">100 Days</span>
-            <span className="text-xs text-slate-500 dark:text-slate-400 font-bold mt-0.5 block">Habit Formation</span>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+          <div className="flex items-center gap-3 p-3 rounded-tile bg-primary-soft/50 border border-primary/20">
+            <span className="w-3 h-3 rounded-full bg-primary shrink-0" />
+            <div>
+              <p className="text-[15px] font-semibold text-text">100 days</p>
+              <p className="text-[13px] text-muted">Steady daily habit</p>
+            </div>
           </div>
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80">
-            <span className="text-sm font-black text-indigo-600 dark:text-indigo-400 block">6 Months</span>
-            <span className="text-xs text-slate-500 dark:text-slate-400 font-bold mt-0.5 block">Fluency Skills</span>
+          <div className="flex items-center gap-3 p-3 rounded-tile bg-surface-soft border border-border">
+            <span className="w-3 h-3 rounded-full border-2 border-muted shrink-0" />
+            <div>
+              <p className="text-[15px] font-semibold text-text">6 months</p>
+              <p className="text-[13px] text-muted">Stronger speech control</p>
+            </div>
           </div>
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80">
-            <span className="text-sm font-black text-emerald-600 dark:text-emerald-400 block">1 Year+</span>
-            <span className="text-xs text-slate-500 dark:text-slate-400 font-bold mt-0.5 block">Speech Mastery</span>
+          <div className="flex items-center gap-3 p-3 rounded-tile bg-surface-soft border border-border">
+            <span className="w-3 h-3 rounded-full border-2 border-muted shrink-0" />
+            <div>
+              <p className="text-[15px] font-semibold text-text">1 year</p>
+              <p className="text-[13px] text-muted">Real-life confidence</p>
+            </div>
           </div>
         </div>
-      </motion.div>
-
-    </motion.div>
+      </Card>
+    </div>
   );
 };
 

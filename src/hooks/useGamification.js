@@ -1,6 +1,12 @@
 import { useMemo, useEffect, useState } from 'react';
 
 export const triggerConfetti = async () => {
+  if (
+    typeof window !== 'undefined' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
+    return;
+  }
   try {
     const confetti = (await import('canvas-confetti')).default;
     const duration = 3000;

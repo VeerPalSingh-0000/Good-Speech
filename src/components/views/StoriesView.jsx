@@ -1,42 +1,33 @@
-// src/features/hindi/components/views/StoriesView.jsx
+// src/components/views/StoriesView.jsx
 
-import React, { useState, useMemo } from "react";
-import PropTypes from "prop-types";
-import { motion, AnimatePresence } from "framer-motion";
-import { FaBookmark, FaBookOpen, FaArrowLeft } from "react-icons/fa";
-import { useNavigate } from "react-router-dom";
-import BackButton from "../ui/BackButton";
-import { useAudioRecorder } from "../../hooks/useAudioRecorder";
-import CategoryCard from "./stories/CategoryCard";
-import StoryCard from "./stories/StoryCard";
-import StoryDisplayModal from "./stories/StoryDisplayModal";
-import StoryTimer from "./stories/StoryTimer";
-import LanguageSelector from "./stories/LanguageSelector";
-import StoryFilters from "./stories/StoryFilters";
-import Mascot from "../ui/Mascot";
-import { fetchRandomStory } from "../../lib/storyApi";
-import { useAuth } from "../../contexts/AuthContext";
-import { uploadToGoogleDrive } from "../../lib/googleDrive";
-import toast from "react-hot-toast";
+import React, { useState, useMemo } from 'react';
+import PropTypes from 'prop-types';
+import { Search, X, ArrowLeft, BookOpen } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { useAudioRecorder } from '../../hooks/useAudioRecorder';
+import CategoryCard from './stories/CategoryCard';
+import StoryCard from './stories/StoryCard';
+import StoryDisplayModal from './stories/StoryDisplayModal';
+import LanguageSelector from './stories/LanguageSelector';
+import BackButton from '../ui/BackButton';
+import Chip from '../ui/Chip';
+import Card from '../ui/Card';
+import Button from '../ui/Button';
+import ProgressBar from '../ui/ProgressBar';
+import EmptyState from '../ui/EmptyState';
+import { fetchRandomStory } from '../../lib/storyApi';
+import { useAuth } from '../../contexts/AuthContext';
+import { uploadToGoogleDrive } from '../../lib/googleDrive';
 
-// Components Extracted to: src/components/views/stories/
-
-// ✅ THE FIX IS HERE: Added default functions to prevent crashes
 const StoriesView = ({
   storyTimer,
   stories = [],
   storyBookmarks = [],
   lineBookmarks = {},
   userSettings,
-  onSelectStory = () => { },
-  onToggleStoryBookmark = () =>
-    console.error(
-      "onToggleStoryBookmark function was not passed to StoriesView.",
-    ),
-  onToggleLineBookmark = () =>
-    console.error(
-      "onToggleLineBookmark function was not passed to StoriesView.",
-    ),
+  onSelectStory = () => {},
+  onToggleStoryBookmark = () => {},
+  onToggleLineBookmark = () => {},
   startStoryTimer,
   pauseStoryTimer,
   resetStoryTimer,
@@ -44,16 +35,13 @@ const StoriesView = ({
 }) => {
   const [showStory, setShowStory] = useState(false);
   const [currentStory, setCurrentStory] = useState(null);
-  const [filter, setFilter] = useState("all");
+  const [activeChip, setActiveChip] = useState('All'); // 'All' | 'Easy' | 'Medium' | 'Hard' | 'Saved'
   const [selectedCategory, setSelectedCategory] = useState(null);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedDifficulty, setSelectedDifficulty] = useState(null);
-  const [showLanguageSelector, setShowLanguageSelector] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
   const [isLoadingStory, setIsLoadingStory] = useState(false);
   const [storyError, setStoryError] = useState(null);
-  const navigate = useNavigate();
-  const { getGoogleDriveToken, driveUserEmail } = useAuth();
 
+  const { getGoogleDriveToken, driveUserEmail } = useAuth();
   const {
     isRecording,
     recorderState,
@@ -66,82 +54,70 @@ const StoriesView = ({
     analyser,
   } = useAudioRecorder();
 
-  const handleStart = async () => {
+  const handleStartAudio = async () => {
     try {
-      if (recorderState === "idle") {
+      if (recorderState === 'idle') {
         if (audioUrl) clearRecording();
-
-        // If Drive is already linked and token expired, pre-refresh seamlessly on this user click
         const savedEmail = localStorage.getItem('driveUserEmail') || driveUserEmail;
         const cachedExpiry = localStorage.getItem('driveTokenExpiry');
         const isExpired = !cachedExpiry || Date.now() >= parseInt(cachedExpiry, 10);
-
         if (savedEmail && isExpired) {
           try {
             await getGoogleDriveToken(false);
-          } catch (err) {
-            console.warn("Pre-flight Drive token check skipped:", err);
+          } catch {
+            // Optional pre-refresh
           }
         }
-
         await startRecording();
-      } else if (recorderState === "paused") {
+      } else if (recorderState === 'paused') {
         resumeRecording();
       }
-      startStoryTimer();
-    } catch (err) {
-      console.error(err);
-      startStoryTimer();
+      startStoryTimer?.();
+    } catch {
+      startStoryTimer?.();
     }
   };
 
-  const handlePause = () => {
+  const handlePauseAudio = () => {
     pauseRecording();
-    pauseStoryTimer();
+    pauseStoryTimer?.();
   };
 
-  const handleReset = () => {
+  const handleResetAudio = () => {
     stopRecording();
     clearRecording();
-    resetStoryTimer();
+    resetStoryTimer?.();
   };
 
-  const handleStop = async (story) => {
+  const handleSaveSession = async (story) => {
     const audioBlob = await stopRecording();
-    stopStoryTimer(story, audioBlob);
-    
+    stopStoryTimer?.(story, audioBlob);
+
     if (audioBlob) {
       try {
         const cachedExpiry = localStorage.getItem('driveTokenExpiry');
         const isTokenFresh = cachedExpiry && Date.now() < parseInt(cachedExpiry, 10);
-
-        if (!isTokenFresh) {
-          toast.loading("Connecting to Google Drive...", { id: 'driveUpload' });
-        } else {
-          toast.loading("Uploading to Google Drive...", { id: 'driveUpload' });
-        }
-
+        toast.loading(
+          isTokenFresh ? 'Uploading to Google Drive...' : 'Connecting to Google Drive...',
+          { id: 'driveUpload' }
+        );
         let token = await getGoogleDriveToken(false);
-        
-        toast.loading("Uploading to Google Drive...", { id: 'driveUpload' });
-        const fileName = `Story_${story?.title || 'Practice'}_${new Date().toISOString().slice(0,10)}.webm`;
+        toast.loading('Uploading to Google Drive...', { id: 'driveUpload' });
+        const fileName = `Story_${story?.title || 'Practice'}_${new Date().toISOString().slice(0, 10)}.webm`;
         try {
           await uploadToGoogleDrive(audioBlob, fileName, token);
-        } catch (retryErr) {
-          console.warn("Retrying Google Drive upload with fresh token...", retryErr);
+        } catch {
           localStorage.removeItem('driveToken');
           localStorage.removeItem('driveTokenExpiry');
           token = await getGoogleDriveToken(false);
           await uploadToGoogleDrive(audioBlob, fileName, token);
         }
-        
-        toast.success("Successfully saved to Google Drive!", { id: 'driveUpload' });
+        toast.success('Session saved to Google Drive.', { id: 'driveUpload' });
       } catch (error) {
-        console.error("Drive upload failed:", error);
         if (error.code === 'auth/popup-closed-by-user') {
-          toast.error("Drive upload cancelled.", { id: 'driveUpload' });
+          toast.error('Drive upload cancelled.', { id: 'driveUpload' });
         } else {
-          toast.error(error.message || "Failed to upload to Google Drive.", { id: 'driveUpload' });
+          toast.error(error.message || "Couldn't upload to Google Drive.", { id: 'driveUpload' });
         }
       }
     }
@@ -150,7 +126,7 @@ const StoriesView = ({
   const handleSelectStory = (story) => {
     setCurrentStory(story);
     setShowStory(true);
-    if (onSelectStory) onSelectStory(story.id); // Pass story ID to parent if needed
+    onSelectStory?.(story.id);
   };
 
   const handleCloseModal = () => {
@@ -164,335 +140,273 @@ const StoriesView = ({
       const story = await fetchRandomStory(languageCode);
       setCurrentStory(story);
       setShowStory(true);
-      setShowLanguageSelector(false);
       setIsLoadingStory(false);
     } catch (error) {
-      console.error("Error fetching story:", error);
       setStoryError(error.message);
       setIsLoadingStory(false);
     }
   };
 
+  // Detect most recent reading progress for "Continue reading" card
+  const continueItem = useMemo(() => {
+    try {
+      const stored = localStorage.getItem('good_speech_story_progress');
+      if (!stored) return null;
+      const map = JSON.parse(stored);
+      let latest = null;
+      for (const [id, data] of Object.entries(map)) {
+        const storyObj = stories.find((s) => String(s.id) === String(id));
+        if (!storyObj) continue;
+        if (!latest || new Date(data.updatedAt) > new Date(latest.updatedAt)) {
+          latest = { story: storyObj, ...data };
+        }
+      }
+      return latest;
+    } catch {
+      return null;
+    }
+  }, [stories, showStory]);
+
   const categories = useMemo(() => {
     const cats = {};
     stories.forEach((story) => {
-      const cat = story.category || "Other";
-      if (!cats[cat]) cats[cat] = 0;
-      cats[cat]++;
+      const cat = story.category || 'Other';
+      cats[cat] = (cats[cat] || 0) + 1;
     });
     return Object.entries(cats).map(([name, count]) => ({ name, count }));
   }, [stories]);
 
+  const showCategoriesGrid =
+    activeChip === 'All' && !selectedCategory && !searchQuery.trim();
+
   const filteredStories = useMemo(() => {
     let result = stories;
 
-    // Apply bookmarked filter
-    if (filter === "bookmarked") {
-      result = result.filter((story) => storyBookmarks.includes(story.id));
+    if (activeChip === 'Saved') {
+      result = result.filter((s) => storyBookmarks.includes(s.id));
+    } else if (['Easy', 'Medium', 'Hard'].includes(activeChip)) {
+      result = result.filter((s) => s.difficulty === activeChip);
     }
 
-    // Apply category filter
     if (selectedCategory) {
-      result = result.filter(
-        (story) => (story.category || "Other") === selectedCategory,
-      );
+      result = result.filter((s) => (s.category || 'Other') === selectedCategory);
     }
 
-    // Apply search query filter
     if (searchQuery.trim()) {
-      const query = searchQuery.toLowerCase();
+      const q = searchQuery.toLowerCase();
       result = result.filter(
-        (story) =>
-          story.title?.toLowerCase().includes(query) ||
-          story.author?.toLowerCase().includes(query),
-      );
-    }
-
-    // Apply difficulty filter
-    if (selectedDifficulty) {
-      result = result.filter(
-        (story) => story.difficulty === selectedDifficulty,
+        (s) => s.title?.toLowerCase().includes(q) || s.author?.toLowerCase().includes(q)
       );
     }
 
     return result;
-  }, [
-    filter,
-    stories,
-    storyBookmarks,
-    selectedCategory,
-    searchQuery,
-    selectedDifficulty,
-  ]);
-
-  const handleCategorySelect = (category) => {
-    setSelectedCategory(category);
-  };
-
-  const handleBackToCategories = () => {
-    setSelectedCategory(null);
-  };
+  }, [activeChip, stories, storyBookmarks, selectedCategory, searchQuery]);
 
   const handleNextStory = () => {
     if (filteredStories.length === 0) return;
-
-    const currentIndex = filteredStories.findIndex(
-      (s) => s.id === currentStory?.id,
-    );
-    
-    // If the current story is a random 15-minute story (not in the main list)
+    const currentIndex = filteredStories.findIndex((s) => s.id === currentStory?.id);
     if (currentIndex === -1) {
-      // Determine language and fetch another random one!
-      const isHindi = currentStory?.language?.includes("Hindi") || currentStory?.language?.includes("hi");
-      handleLanguageSelect(isHindi ? "hi" : "en");
+      const isHindi =
+        currentStory?.language?.includes('Hindi') || currentStory?.language?.includes('hi');
+      handleLanguageSelect(isHindi ? 'hi' : 'en');
       return;
     }
-
     const nextIndex = (currentIndex + 1) % filteredStories.length;
     setCurrentStory(filteredStories[nextIndex]);
   };
 
+  const CHIPS = ['All', 'Easy', 'Medium', 'Hard', 'Saved'];
+
   return (
-    <div className="space-y-8 sm:space-y-12 max-w-7xl mx-auto pb-24 sm:pb-20">
-      {/* Header - Your Story Library */}
-      <div className="relative pt-6 pb-4 sm:pt-10 sm:pb-8">
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-full max-w-3xl pointer-events-none">
-          <div className="absolute inset-0 bg-gradient-to-b from-purple-500/10 to-transparent dark:from-purple-500/5 blur-3xl rounded-full"></div>
-        </div>
-        
-        <div className="w-full flex justify-start px-4 sm:px-0 relative z-10">
+    <div className="max-w-[1040px] mx-auto space-y-7">
+      {/* Header + Search */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
           <BackButton />
+          <h1 className="text-[26px] lg:text-[34px] font-bold font-display text-text leading-[1.25]">
+            Stories
+          </h1>
         </div>
-        <div className="text-center mt-2 relative z-10 px-4">
-          <div className="inline-flex items-center justify-center p-3 bg-gradient-to-br from-purple-100 to-indigo-100 dark:from-purple-900/30 dark:to-indigo-900/30 rounded-2xl mb-4 shadow-sm border border-white/50 dark:border-white/5">
-            <span className="text-4xl">📚</span>
-          </div>
-          <h2 className="text-4xl md:text-5xl lg:text-6xl font-display font-black tracking-tight text-slate-900 dark:text-white">
-            Your <span className="text-transparent bg-clip-text bg-gradient-to-r from-purple-600 to-indigo-500 dark:from-purple-400 dark:to-indigo-400">Story Library</span>
-          </h2>
-          <p className="text-slate-500 dark:text-slate-400 mt-4 text-base md:text-lg font-medium max-w-2xl mx-auto">
-            Discover a world of imagination. Choose a story, start your timer, and improve your reading fluency.
-          </p>
+
+        <div className="relative w-full sm:w-72">
+          <Search
+            size={18}
+            strokeWidth={1.75}
+            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none"
+          />
+          <input
+            type="search"
+            aria-label="Search stories"
+            placeholder="Search stories..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="w-full min-h-11 pl-10 pr-10 rounded-control bg-surface border border-border text-[15px] text-text placeholder:text-muted focus:border-primary focus:outline-none"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              aria-label="Clear search"
+              onClick={() => setSearchQuery('')}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-muted hover:text-text cursor-pointer"
+            >
+              <X size={16} />
+            </button>
+          )}
         </div>
       </div>
 
-      {/* SECTION 1: Story Library AT TOP */}
-      {stories.length > 0 && (
-        <div className="space-y-10">
-          {/* Timer Display */}
-          <StoryTimer
-            storyTimer={storyTimer}
-            onStart={handleStart}
-            onPause={handlePause}
-            onReset={handleReset}
-            onStop={handleStop}
-            currentStory={currentStory}
-            analyser={analyser}
-            audioUrl={audioUrl}
-          />
-
-          <div className="rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/20 px-4 py-3 text-sm text-blue-800 dark:text-blue-200">
-            Your audio will be saved in the Records section after you tap
-            Record.
-          </div>
-
-          {/* Story Filters */}
-          <StoryFilters
-            searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
-            selectedCategory={selectedCategory}
-            onCategoryChange={setSelectedCategory}
-            selectedDifficulty={selectedDifficulty}
-            onDifficultyChange={setSelectedDifficulty}
-            categories={categories}
-          />
-
-          {/* Story Selection */}
-          <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
-              <h3 className="text-2xl font-bold text-slate-800 dark:text-white">
-                {selectedCategory && filter === "all"
-                  ? selectedCategory
-                  : "Browse Stories"}
-              </h3>
-              <div className="flex items-center gap-3">
-                {selectedCategory && filter === "all" && (
-                  <button
-                    onClick={handleBackToCategories}
-                    className="text-sm px-3 py-1.5 text-slate-600 dark:text-slate-300 hover:text-purple-600 dark:hover:text-purple-400 font-semibold"
-                  >
-                    ← Back
-                  </button>
-                )}
-                <div className="flex items-center p-0.5 bg-slate-200 dark:bg-slate-800 rounded">
-                  <button
-                    onClick={() => {
-                      setFilter("all");
-                      setSelectedCategory(null);
-                    }}
-                    className={`px-3 py-1 text-xs font-semibold rounded transition-colors ${filter === "all" ? "bg-white dark:bg-slate-700 text-purple-600 dark:text-white shadow-sm" : "text-slate-600 dark:text-slate-300"}`}
-                  >
-                    All
-                  </button>
-                  <button
-                    onClick={() => setFilter("bookmarked")}
-                    className={`px-3 py-1 text-xs font-semibold rounded transition-colors ${filter === "bookmarked" ? "bg-white dark:bg-slate-700 text-purple-600 dark:text-white shadow-sm" : "text-slate-600 dark:text-slate-300"}`}
-                  >
-                    Bookmarked
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <AnimatePresence mode="wait">
-              {filter === "all" && !selectedCategory ? (
-                <motion.div
-                  key="categories"
-                  initial={{ opacity: 0, y: 15 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -15 }}
-                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
-                >
-                  {categories.map((cat) => (
-                    <CategoryCard
-                      key={cat.name}
-                      category={cat.name}
-                      count={cat.count}
-                      onSelect={handleCategorySelect}
-                    />
-                  ))}
-                </motion.div>
-              ) : (
-                <motion.div
-                  key="stories"
-                  layout
-                  className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
-                >
-                  {filteredStories.map((story) => (
-                    <StoryCard
-                      key={story.id}
-                      story={story}
-                      onSelect={handleSelectStory}
-                      onToggleStoryBookmark={onToggleStoryBookmark}
-                      isBookmarked={storyBookmarks.includes(story.id)}
-                    />
-                  ))}
-                </motion.div>
-              )}
-            </AnimatePresence>
-
-            {filteredStories.length === 0 && filter === "bookmarked" && (
-              <div className="flex flex-col items-center justify-center py-12 bg-white dark:bg-slate-800/50 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700">
-                <Mascot mood="sleepy" size={100} className="mb-3 opacity-70" />
-                <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-                  No Bookmarked Stories
-                </h4>
-              </div>
-            )}
-          </div>
-
-          <AnimatePresence>
-            {showStory && currentStory && (
-              <StoryDisplayModal
-                story={currentStory}
-                onClose={handleCloseModal}
-                onNextStory={handleNextStory}
-                onToggleBookmark={() => onToggleStoryBookmark(currentStory.id)}
-                isBookmarked={storyBookmarks.includes(currentStory.id)}
-                lineBookmarks={lineBookmarks[currentStory.id] || []}
-                onToggleLineBookmark={onToggleLineBookmark}
-                userSettings={userSettings}
-              />
-            )}
-          </AnimatePresence>
-        </div>
-      )}
-
-      {/* SECTION 2: Story Reading Interface */}
-      {currentStory && showStory && (
-        <div className="border-t-2 border-slate-300 dark:border-slate-700 pt-8 space-y-6">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-2xl font-bold text-slate-900 dark:text-white">
-                {currentStory.title}
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                {currentStory.duration} • {currentStory.language}
-              </p>
-            </div>
-            <button
-              onClick={() => {
-                setCurrentStory(null);
-                setShowStory(false);
-              }}
-              className="text-sm px-3 py-1.5 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 rounded font-semibold transition-colors"
-            >
-              Back
-            </button>
-          </div>
-
-          <StoryTimer
-            storyTimer={storyTimer}
-            onStart={handleStart}
-            onPause={handlePause}
-            onReset={handleReset}
-            onStop={handleStop}
-            currentStory={currentStory}
-            analyser={analyser}
-            audioUrl={audioUrl}
-          />
-
-          <AnimatePresence>
-            {currentStory && (
-              <StoryDisplayModal
-                story={currentStory}
-                onClose={handleCloseModal}
-                onNextStory={handleNextStory}
-                onToggleBookmark={() => onToggleStoryBookmark(currentStory.id)}
-                isBookmarked={storyBookmarks.includes(currentStory.id)}
-                lineBookmarks={lineBookmarks[currentStory.id] || []}
-                onToggleLineBookmark={onToggleLineBookmark}
-                userSettings={userSettings}
-              />
-            )}
-          </AnimatePresence>
-        </div>
-      )}
-
-      {/* SECTION 3: Random 15-Minute Stories */}
-      <div className="border-t-2 border-slate-300 dark:border-slate-700 pt-8">
-        <h2 className="text-2xl font-bold text-slate-900 dark:text-white mb-6">
-          🎲 Random 15-Minute Stories
-        </h2>
-        <LanguageSelector
-          onSelectLanguage={handleLanguageSelect}
-          isLoading={isLoadingStory}
-        />
-
-        {storyError && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="mt-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-300 dark:border-red-800 rounded-lg text-sm text-red-700 dark:text-red-200"
+      {/* Single Row Filter Chips */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1 hide-scrollbar">
+        {CHIPS.map((chip) => (
+          <Chip
+            key={chip}
+            selected={activeChip === chip}
+            onClick={() => {
+              setActiveChip(chip);
+              if (chip === 'All') setSelectedCategory(null);
+            }}
           >
-            <p>❌ {storyError}</p>
-            <button
-              onClick={() => {
-                setStoryError(null);
-                setCurrentStory(null);
+            {chip}
+          </Chip>
+        ))}
+      </div>
+
+      {/* Continue Reading Banner (if saved progress exists) */}
+      {continueItem && showCategoriesGrid && (
+        <Card className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0 flex-1">
+            <div className="w-11 h-11 rounded-tile bg-primary-soft text-primary-text flex items-center justify-center shrink-0">
+              <BookOpen size={20} strokeWidth={1.75} />
+            </div>
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <p className="text-[13px] font-medium text-muted">Continue reading</p>
+              <p className="text-[17px] font-semibold font-display text-text truncate">
+                {continueItem.story.title}
+              </p>
+              {continueItem.page > 1 && (
+                <ProgressBar value={Math.min(100, continueItem.page * 5)} max={100} />
+              )}
+            </div>
+          </div>
+
+          <Button
+            variant="primary"
+            onClick={() => handleSelectStory(continueItem.story)}
+            className="shrink-0"
+          >
+            Resume
+          </Button>
+        </Card>
+      )}
+
+      {/* Categories or Filtered Stories */}
+      {showCategoriesGrid ? (
+        <section aria-labelledby="categories-heading" className="space-y-4">
+          <h2 id="categories-heading" className="text-[20px] lg:text-[24px] font-semibold font-display text-text">
+            Categories
+          </h2>
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5">
+            {categories.map((cat) => (
+              <CategoryCard
+                key={cat.name}
+                category={cat.name}
+                count={cat.count}
+                onSelect={setSelectedCategory}
+              />
+            ))}
+          </div>
+        </section>
+      ) : (
+        <section className="space-y-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              {selectedCategory && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategory(null)}
+                  className="inline-flex items-center gap-1.5 text-[14px] font-semibold text-primary-text hover:underline cursor-pointer min-h-11 pr-2"
+                >
+                  <ArrowLeft size={16} />
+                  <span>Categories</span>
+                </button>
+              )}
+              <h2 className="text-[20px] lg:text-[24px] font-semibold font-display text-text">
+                {selectedCategory || (activeChip === 'Saved' ? 'Saved stories' : 'Stories')}
+              </h2>
+            </div>
+            <span className="text-[13px] text-muted tabular-nums">
+              {filteredStories.length} {filteredStories.length === 1 ? 'story' : 'stories'}
+            </span>
+          </div>
+
+          {filteredStories.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {filteredStories.map((story) => (
+                <StoryCard
+                  key={story.id}
+                  story={story}
+                  onSelect={handleSelectStory}
+                  onToggleStoryBookmark={onToggleStoryBookmark}
+                  isBookmarked={storyBookmarks.includes(story.id)}
+                />
+              ))}
+            </div>
+          ) : (
+            <EmptyState
+              mood="sleepy"
+              message={
+                activeChip === 'Saved'
+                  ? 'No saved stories yet. Bookmark any story to find it here.'
+                  : 'No stories matched your filter.'
+              }
+              actionLabel="Show all stories"
+              onAction={() => {
+                setActiveChip('All');
+                setSelectedCategory(null);
+                setSearchQuery('');
               }}
-              className="mt-2 text-xs font-semibold underline"
-            >
-              Try Another Language
-            </button>
-          </motion.div>
+            />
+          )}
+        </section>
+      )}
+
+      {/* Bottom Slim Random Story Row */}
+      <div className="space-y-3">
+        <LanguageSelector onSelectLanguage={handleLanguageSelect} isLoading={isLoadingStory} />
+        {storyError && (
+          <Card className="border-danger/40 text-danger text-[14px] flex items-center justify-between gap-3">
+            <span>Couldn&apos;t load a random story. {storyError}</span>
+            <Button variant="ghost" onClick={() => setStoryError(null)}>
+              Dismiss
+            </Button>
+          </Card>
         )}
       </div>
+
+      {/* Single Fullscreen Reader Modal */}
+      {showStory && currentStory && (
+        <StoryDisplayModal
+          story={currentStory}
+          onClose={handleCloseModal}
+          onNextStory={handleNextStory}
+          onToggleBookmark={() => onToggleStoryBookmark(currentStory.id)}
+          isBookmarked={storyBookmarks.includes(currentStory.id)}
+          lineBookmarks={lineBookmarks[currentStory.id] || []}
+          onToggleLineBookmark={onToggleLineBookmark}
+          userSettings={userSettings}
+          storyTimer={storyTimer}
+          isRecordingAudio={isRecording}
+          analyser={analyser}
+          onStartAudio={handleStartAudio}
+          onPauseAudio={handlePauseAudio}
+          onResetAudio={handleResetAudio}
+          onSaveSession={() => handleSaveSession(currentStory)}
+        />
+      )}
     </div>
   );
 };
 
-// Update PropTypes to not require the functions with defaults
 StoriesView.propTypes = {
   storyTimer: PropTypes.shape({
     time: PropTypes.number.isRequired,

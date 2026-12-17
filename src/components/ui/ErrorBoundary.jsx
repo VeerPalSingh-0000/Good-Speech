@@ -1,4 +1,7 @@
 import React from 'react';
+import Mascot from './Mascot';
+import Button from './Button';
+import Card from './Card';
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -7,55 +10,39 @@ class ErrorBoundary extends React.Component {
   }
 
   static getDerivedStateFromError(error) {
-    // Update state so the next render will show the fallback UI.
     return { hasError: true, error };
   }
 
   componentDidCatch(error, errorInfo) {
-    // You can also log the error to an error reporting service here
     console.error('ErrorBoundary caught an error:', error, errorInfo);
   }
 
   render() {
     if (this.state.hasError) {
-      // You can render any custom fallback UI
       return (
-        <div className="min-h-screen bg-slate-50 dark:bg-slate-900 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl max-w-lg w-full p-8 text-center border border-slate-200 dark:border-slate-700">
-            <div className="w-16 h-16 bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 rounded-full flex items-center justify-center mx-auto mb-6">
-              <i className="fas fa-exclamation-triangle text-2xl"></i>
+        <div className="min-h-screen bg-bg text-text flex items-center justify-center p-4">
+          <Card className="max-w-md w-full p-8 text-center space-y-5">
+            <Mascot mood="sleepy" size={88} className="mx-auto" />
+            <div className="space-y-2">
+              <h1 className="text-[26px] font-bold font-display text-text">
+                This page didn&apos;t load
+              </h1>
+              <p className="text-[15px] text-muted">Your records are safe.</p>
             </div>
-            <h1 className="text-2xl font-bold text-slate-800 dark:text-white mb-4">
-              Oops! Something went wrong.
-            </h1>
-            <p className="text-slate-600 dark:text-slate-300 mb-8">
-              We're sorry, but an unexpected error occurred. Please try refreshing the page or contact support if the problem persists.
-            </p>
-            <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <button
-                onClick={() => window.location.reload()}
-                className="px-6 py-3 bg-purple-600 text-white font-semibold rounded-lg hover:bg-purple-700 transition-colors focus:ring-4 focus:ring-purple-500/50"
-              >
-                <i className="fas fa-sync-alt mr-2"></i>
-                Refresh Page
-              </button>
-              <button
-                onClick={() => window.location.href = '/'}
-                className="px-6 py-3 bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold rounded-lg hover:bg-slate-300 dark:hover:bg-slate-600 transition-colors"
-              >
-                <i className="fas fa-home mr-2"></i>
-                Go Home
-              </button>
+            <div className="flex flex-col sm:flex-row gap-3 justify-center">
+              <Button variant="primary" onClick={() => window.location.reload()}>
+                Refresh
+              </Button>
+              <Button variant="secondary" onClick={() => (window.location.href = '/')}>
+                Go home
+              </Button>
             </div>
-            {import.meta.env.DEV && (
-              <div className="mt-8 text-left bg-slate-100 dark:bg-slate-900 p-4 rounded-lg overflow-x-auto">
-                <p className="text-red-500 font-mono text-sm mb-2 font-bold">Error Details:</p>
-                <pre className="text-slate-600 dark:text-slate-400 font-mono text-xs">
-                  {this.state.error && this.state.error.toString()}
-                </pre>
-              </div>
+            {import.meta.env.DEV && this.state.error && (
+              <pre className="mt-4 text-left bg-surface-soft p-3 rounded-control overflow-x-auto text-[12px] text-danger">
+                {this.state.error.toString()}
+              </pre>
             )}
-          </div>
+          </Card>
         </div>
       );
     }

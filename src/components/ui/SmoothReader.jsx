@@ -1,11 +1,10 @@
 import React, { useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 
-export const SmoothWord = ({ wordObj, isActive, isPast, duration, onClick }) => {
+export const SmoothWord = ({ wordObj, isActive, isPast, onClick }) => {
   const wordRef = useRef(null);
 
   useEffect(() => {
-    // Scroll the active word into view smoothly
     if (isActive && wordRef.current) {
       wordRef.current.scrollIntoView({
         behavior: 'smooth',
@@ -17,44 +16,33 @@ export const SmoothWord = ({ wordObj, isActive, isPast, duration, onClick }) => 
   const displayWord = wordObj.word;
 
   return (
-    <span 
+    <button
+      type="button"
       ref={wordRef}
       onClick={() => onClick(wordObj.globalWordIdx)}
-      className={`relative inline-block cursor-pointer px-1 rounded-md transition-all duration-200 ${isActive ? 'scale-105' : ''}`}
+      className={`relative inline-block cursor-pointer px-1.5 py-0.5 rounded-lg transition-colors duration-200 text-left ${
+        isActive ? 'text-primary-text font-semibold' : isPast ? 'text-text' : 'text-muted'
+      }`}
     >
-      {/* Gliding Background Bubble */}
       {isActive && (
-        <motion.span 
+        <motion.span
           layoutId="guidedReadingHighlight"
-          className="absolute inset-0 bg-indigo-200 dark:bg-indigo-600/80 rounded-md z-0"
-          transition={{ type: "spring", stiffness: 200, damping: 25 }}
+          className="absolute inset-0 bg-primary-soft rounded-lg -z-10"
+          transition={{ type: 'spring', stiffness: 320, damping: 28 }}
         />
       )}
-      
-      {/* Text Layer */}
-      <span className={`relative z-10 transition-colors duration-300 ${
-        isActive ? 'text-indigo-900 dark:text-white' : 
-        isPast ? 'text-slate-800 dark:text-slate-200' : 
-        'text-slate-400 dark:text-slate-500'
-      }`}>
-        {displayWord}
-      </span>
-    </span>
+      <span className="relative z-10">{displayWord}</span>
+    </button>
   );
 };
 
-/**
- * SmoothReader component renders the text and handles smooth highlighting.
- * @param {Array} parsedText - Array of line objects: { lineIdx, wordObjects: [ { word, globalWordIdx }, ... ] }
- * @param {Object} readerState - State returned from useSmoothReader hook
- */
 const SmoothReader = ({ parsedText, readerState }) => {
   const { activeWordIndex, jumpToWord, getWordDuration } = readerState;
 
   return (
-    <div className="w-full max-w-4xl mx-auto px-4 py-8">
+    <div className="w-full reading-prose mx-auto px-4 py-6">
       {parsedText.map((lineObj) => (
-        <div key={lineObj.lineIdx} className="flex flex-wrap items-end mb-6">
+        <div key={lineObj.lineIdx} className="flex flex-wrap items-baseline gap-x-1 gap-y-2 mb-6">
           {lineObj.wordObjects.map((w) => {
             const isActive = activeWordIndex === w.globalWordIdx;
             const isPast = activeWordIndex > w.globalWordIdx;

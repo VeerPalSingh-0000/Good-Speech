@@ -1,308 +1,264 @@
-import React, { useState } from "react";
-import PropTypes from "prop-types";
-import { motion, AnimatePresence } from "framer-motion";
-import {
-  formatTime,
-  formatSafeDate,
-  calculateQuality,
-} from "../../utilities/helpers";
-import {
-  FaTrash,
-  FaMicrophone,
-  FaList,
-  FaBook,
-  FaChevronDown,
-  FaHeadphones,
-} from "react-icons/fa";
+// src/components/views/RecordsView.jsx
 
-const containerVariants = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: { staggerChildren: 0.1 },
-  },
+import React, { useState, useMemo } from 'react';
+import PropTypes from 'prop-types';
+import { Trash2 } from 'lucide-react';
+import { formatTime, calculateQuality } from '../../utilities/helpers';
+import Tabs from '../ui/Tabs';
+import Card from '../ui/Card';
+import Modal from '../ui/Modal';
+import Button from '../ui/Button';
+import EmptyState from '../ui/EmptyState';
+
+const getDateGroupLabel = (timestamp) => {
+  if (!timestamp) return 'Unknown date';
+  const d = timestamp?.seconds ? new Date(timestamp.seconds * 1000) : new Date(timestamp);
+  if (isNaN(d.getTime())) return 'Unknown date';
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+
+  const target = new Date(d);
+  target.setHours(0, 0, 0, 0);
+
+  if (target.getTime() === today.getTime()) return 'Today';
+  if (target.getTime() === yesterday.getTime()) return 'Yesterday';
+  return d.toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' });
 };
 
-const itemVariants = {
-  hidden: { y: 20, opacity: 0 },
-  visible: { y: 0, opacity: 1 },
+const formatClockTime = (timestamp) => {
+  if (!timestamp) return '';
+  const d = timestamp?.seconds ? new Date(timestamp.seconds * 1000) : new Date(timestamp);
+  if (isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 };
 
-const SectionHeader = ({ title, recordCount, icon, isOpen, onClick }) => (
-  <div
-    className="p-6 rounded-2xl cursor-pointer transition-all duration-300 border-2 bg-slate-100/50 dark:bg-slate-800/50 backdrop-blur-xl shadow-lg hover:shadow-xl"
-    onClick={onClick}
-    role="button"
-    tabIndex="0"
-    onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && onClick()}
-  >
-    <div className="flex items-center justify-between">
-      <div className="flex items-center gap-4">
-        <div className="w-12 h-12 rounded-full bg-gradient-to-r from-blue-500 to-purple-600 flex items-center justify-center text-white">
-          {icon}
-        </div>
-        <div>
-          <h3 className="text-2xl font-bold text-slate-800 dark:text-slate-200">
-            {title}
-          </h3>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            {recordCount} total records
-          </p>
-        </div>
-      </div>
-      <FaChevronDown
-        className={`text-2xl text-slate-500 transform transition-transform duration-300 ${isOpen ? "rotate-180" : ""}`}
-      />
-    </div>
-  </div>
-);
+const getTimestampMs = (rec) => {
+  if (!rec?.timestamp) return 0;
+  if (rec.timestamp?.seconds) return rec.timestamp.seconds * 1000;
+  const d = new Date(rec.timestamp);
+  return isNaN(d.getTime()) ? 0 : d.getTime();
+};
 
 const RecordsView = ({
   records = { sounds: [], varnmala: [], stories: [] },
-  deleteRecord = () =>
-    console.error(
-      "CRASH PREVENTED: The 'deleteRecord' function was not passed to the RecordsView component.",
-    ),
+  deleteRecord = () => {},
 }) => {
-  const [openSection, setOpenSection] = useState("sounds");
+  const [activeTab, setActiveTab] = useState('sounds');
+  const [pendingDelete, setPendingDelete] = useState(null);
 
-  const soundRecords = [...(records?.sounds || [])].sort(
-    (a, b) =>
-      (b.timestamp?.seconds || b.timestamp) -
-      (a.timestamp?.seconds || a.timestamp),
-  );
-  const varnmalaRecords = [...(records?.varnmala || [])].sort(
-    (a, b) =>
-      (b.timestamp?.seconds || b.timestamp) -
-      (a.timestamp?.seconds || a.timestamp),
-  );
-  const storyRecords = [...(records?.stories || [])].sort(
-    (a, b) =>
-      (b.timestamp?.seconds || b.timestamp) -
-      (a.timestamp?.seconds || a.timestamp),
+  const soundRecords = useMemo(
+    () => [...(records?.sounds || [])].sort((a, b) => getTimestampMs(b) - getTimestampMs(a)),
+    [records?.sounds]
   );
 
-  const allRecordsWithAudio = [
-    ...soundRecords.map((r) => ({ ...r, exerciseType: "Sound" })),
-    ...storyRecords.map((r) => ({ ...r, exerciseType: "Story" })),
-  ]
-    .filter((r) => r.audioUrl)
-    .sort(
-      (a, b) =>
-        (b.timestamp?.seconds || b.timestamp) -
-        (a.timestamp?.seconds || a.timestamp),
-    );
+  const varnmalaRecords = useMemo(
+    () => [...(records?.varnmala || [])].sort((a, b) => getTimestampMs(b) - getTimestampMs(a)),
+    [records?.varnmala]
+  );
 
-  const sections = [
-    {
-      key: "sounds",
-      title: "Sound Practice Records",
-      icon: <FaMicrophone size={20} />,
-      records: soundRecords,
-      headers: ["Sound", "Time", "Date", "Action"],
-      renderRow: (rec) => (
-        <tr key={rec.id}>
-          <td className="p-4 font-bold text-purple-600 text-2xl">
-            {rec.sound}
-          </td>
-          <td className="p-4 font-mono text-lg">{formatTime(rec.time)}</td>
-          <td className="p-4 text-slate-600 dark:text-slate-400">
-            {formatSafeDate(rec.timestamp)}
-          </td>
-          <td className="p-4">
-            <button
-              onClick={() => deleteRecord(rec.id, "sounds")}
-              aria-label={`Delete record for ${rec.sound}`}
-              className="text-slate-400 hover:text-red-500 transition-colors"
-            >
-              <FaTrash />
-            </button>
-          </td>
-        </tr>
-      ),
-    },
-    {
-      key: "varnmala",
-      title: "Varnmala Practice Records",
-      icon: <FaList size={20} />,
-      records: varnmalaRecords,
-      headers: ["Time", "Quality", "Date", "Action"],
-      renderRow: (rec) => (
-        <tr key={rec.id}>
-          <td className="p-4 font-mono text-lg">{formatTime(rec.time)}</td>
-          <td className="p-4 font-semibold">
-            {rec.quality || calculateQuality(rec.time / 10)}
-          </td>
-          <td className="p-4 text-slate-600 dark:text-slate-400">
-            {formatSafeDate(rec.timestamp)}
-          </td>
-          <td className="p-4">
-            <button
-              onClick={() => deleteRecord(rec.id, "varnmala")}
-              aria-label={`Delete record from ${formatSafeDate(rec.timestamp)}`}
-              className="text-slate-400 hover:text-red-500 transition-colors"
-            >
-              <FaTrash />
-            </button>
-          </td>
-        </tr>
-      ),
-    },
-    {
-      key: "stories",
-      title: "Reading Practice Records",
-      icon: <FaBook size={20} />,
-      records: storyRecords,
-      headers: ["Story", "Time", "Percentage", "Date", "Action"],
-      renderRow: (rec) => (
-        <tr key={rec.id}>
-          <td className="p-4 font-bold max-w-xs truncate">
-            {rec.storyTitle || "N/A"}
-          </td>
-          <td className="p-4 font-mono text-lg">{formatTime(rec.time)}</td>
-          <td className="p-4 font-semibold">{rec.percentage || 0}%</td>
-          <td className="p-4 text-slate-600 dark:text-slate-400">
-            {formatSafeDate(rec.timestamp)}
-          </td>
-          <td className="p-4">
-            <button
-              onClick={() => deleteRecord(rec.id, "stories")}
-              aria-label={`Delete record for ${rec.storyTitle}`}
-              className="text-slate-400 hover:text-red-500 transition-colors"
-            >
-              <FaTrash />
-            </button>
-          </td>
-        </tr>
-      ),
-    },
-    {
-      key: "audio",
-      title: "Audio Recordings",
-      icon: <FaHeadphones size={20} />,
-      records: allRecordsWithAudio,
-      headers: [
-        "Type",
-        "Listen",
-        "Date",
-        "Action",
-      ],
-      renderRow: (rec) => (
-        <tr key={`${rec.id}-audio`}>
-          <td className="p-4 font-bold text-slate-700 dark:text-slate-300">
-            {rec.exerciseType}
-            {rec.exerciseType === "Sound" ? ` (${rec.sound})` : ""}
-            {rec.exerciseType === "Story"
-              ? ` (${rec.storyTitle || "N/A"})`
-              : ""}
-          </td>
-          <td className="p-4 py-2">
-            <audio src={rec.audioUrl} controls className="h-10 w-48 md:w-64" />
-          </td>
-          <td className="p-4 text-slate-600 dark:text-slate-400">
-            {formatSafeDate(rec.timestamp)}
-          </td>
-          <td className="p-4">
-            <button
-              onClick={() => deleteRecord(rec.id)}
-              aria-label="Delete recording"
-              className="text-slate-400 hover:text-red-500 transition-colors"
-            >
-              <FaTrash />
-            </button>
-          </td>
-        </tr>
-      ),
-    },
-  ];
+  const storyRecords = useMemo(
+    () => [...(records?.stories || [])].sort((a, b) => getTimestampMs(b) - getTimestampMs(a)),
+    [records?.stories]
+  );
+
+  const audioRecords = useMemo(
+    () =>
+      [
+        ...soundRecords.map((r) => ({ ...r, exerciseType: 'Sound' })),
+        ...storyRecords.map((r) => ({ ...r, exerciseType: 'Story' })),
+      ]
+        .filter((r) => r.audioUrl)
+        .sort((a, b) => getTimestampMs(b) - getTimestampMs(a)),
+    [soundRecords, storyRecords]
+  );
+
+  const activeList = useMemo(() => {
+    switch (activeTab) {
+      case 'varnmala':
+        return varnmalaRecords;
+      case 'stories':
+        return storyRecords;
+      case 'audio':
+        return audioRecords;
+      default:
+        return soundRecords;
+    }
+  }, [activeTab, soundRecords, varnmalaRecords, storyRecords, audioRecords]);
+
+  const groupedByDate = useMemo(() => {
+    const groups = [];
+    const map = new Map();
+
+    activeList.forEach((rec) => {
+      const label = getDateGroupLabel(rec.timestamp);
+      if (!map.has(label)) {
+        const arr = [];
+        map.set(label, arr);
+        groups.push({ label, items: arr });
+      }
+      map.get(label).push(rec);
+    });
+
+    return groups;
+  }, [activeList]);
+
+  const confirmDelete = () => {
+    if (!pendingDelete) return;
+    deleteRecord(pendingDelete.id, pendingDelete.type);
+    setPendingDelete(null);
+  };
 
   return (
-    <motion.div
-      variants={containerVariants}
-      initial="hidden"
-      animate="visible"
-      className="space-y-8"
-    >
-      <motion.div variants={itemVariants} className="text-center">
-        <h2 className="p-4 text-4xl md:text-5xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-          Progress Records
-        </h2>
-        <p className="text-slate-500 dark:text-slate-400 mt-2 text-lg max-w-2xl mx-auto">
-          Track your improvement over time with detailed session records and
-          progress analytics.
-        </p>
-      </motion.div>
+    <div className="max-w-[1040px] mx-auto space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-[26px] lg:text-[34px] font-bold font-display text-text leading-[1.25]">
+            My records
+          </h1>
+          <p className="text-[14px] text-muted">
+            Every saved sound, reading session, and recording.
+          </p>
+        </div>
 
-      {sections.map((section) => (
-        <motion.div
-          key={section.key}
-          variants={itemVariants}
-          className="space-y-4"
-        >
-          <SectionHeader
-            title={section.title}
-            recordCount={section.records.length}
-            icon={section.icon}
-            isOpen={openSection === section.key}
-            onClick={() =>
-              setOpenSection(openSection === section.key ? null : section.key)
-            }
-          />
-          <AnimatePresence>
-            {openSection === section.key && (
-              <motion.div
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: "auto", opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                className="overflow-hidden"
-              >
-                <div className="p-4 bg-white dark:bg-slate-800 rounded-2xl shadow-inner">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left">
-                      <thead className="bg-slate-100 dark:bg-slate-700">
-                        <tr>
-                          {section.headers.map((header, index) => (
-                            <th
-                              key={header}
-                              className={`p-4 ${index === 0 ? "rounded-tl-lg" : ""} ${index === section.headers.length - 1 ? "rounded-tr-lg" : ""}`}
+        <Tabs
+          value={activeTab}
+          onChange={setActiveTab}
+          ariaLabel="Record categories"
+          items={[
+            { value: 'sounds', label: 'Sounds' },
+            { value: 'varnmala', label: 'Varnmala' },
+            { value: 'stories', label: 'Reading' },
+            { value: 'audio', label: 'Audio' },
+          ]}
+        />
+      </div>
+
+      {groupedByDate.length === 0 ? (
+        <EmptyState
+          mood="sleepy"
+          message="No practice saved yet. Start with one sound."
+          actionLabel="Go to practice"
+          actionTo="/varnmala"
+        />
+      ) : (
+        <div className="space-y-6">
+          {groupedByDate.map((group) => (
+            <section key={group.label} className="space-y-2.5">
+              <h2 className="text-[14px] font-semibold text-muted px-1">{group.label}</h2>
+              <div className="space-y-2">
+                {group.items.map((rec) => {
+                  const clock = formatClockTime(rec.timestamp);
+
+                  return (
+                    <Card
+                      key={`${activeTab}-${rec.id}`}
+                      className="!p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-4 min-w-0 flex-1">
+                        {activeTab === 'sounds' && (
+                          <>
+                            <span
+                              lang="hi"
+                              className="w-11 h-11 rounded-tile bg-primary-soft text-primary-text font-display font-semibold text-[22px] flex items-center justify-center shrink-0"
                             >
-                              {header}
-                            </th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
-                        {section.records.length > 0 ? (
-                          section.records.map(section.renderRow)
-                        ) : (
-                          <tr>
-                            <td
-                              colSpan={section.headers.length}
-                              className="p-8 text-center text-slate-500"
-                            >
-                              No records yet for this section.
-                            </td>
-                          </tr>
+                              {rec.sound}
+                            </span>
+                            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                              <span className="text-[18px] font-semibold text-text tabular-nums">
+                                {formatTime(rec.time)}
+                              </span>
+                              {clock && <span className="text-[13px] text-muted">{clock}</span>}
+                            </div>
+                          </>
                         )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </motion.div>
-      ))}
-    </motion.div>
-  );
-};
 
-SectionHeader.propTypes = {
-  title: PropTypes.string.isRequired,
-  recordCount: PropTypes.number.isRequired,
-  icon: PropTypes.node.isRequired,
-  isOpen: PropTypes.bool.isRequired,
-  onClick: PropTypes.func.isRequired,
+                        {activeTab === 'varnmala' && (
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                            <span className="text-[18px] font-semibold text-text tabular-nums">
+                              {formatTime(rec.time)}
+                            </span>
+                            <span lang="hi" className="px-2.5 py-0.5 rounded-full bg-surface-soft text-[13px] font-medium text-text">
+                              {rec.quality || calculateQuality((rec.time || 0) / 10)}
+                            </span>
+                            {clock && <span className="text-[13px] text-muted">{clock}</span>}
+                          </div>
+                        )}
+
+                        {activeTab === 'stories' && (
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[16px] font-semibold text-text truncate">
+                              {rec.storyTitle || 'Reading session'}
+                            </p>
+                            <p className="text-[13px] text-muted tabular-nums">
+                              {formatTime(rec.time)} {clock ? `· ${clock}` : ''}
+                            </p>
+                          </div>
+                        )}
+
+                        {activeTab === 'audio' && (
+                          <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1 min-w-0">
+                            <div className="min-w-0 sm:w-48">
+                              <p className="text-[15px] font-semibold text-text truncate">
+                                {rec.exerciseType === 'Sound'
+                                  ? `Sound: ${rec.sound}`
+                                  : rec.storyTitle || 'Story recording'}
+                              </p>
+                              {clock && <p className="text-[13px] text-muted">{clock}</p>}
+                            </div>
+                            <audio src={rec.audioUrl} controls className="h-10 w-full sm:max-w-xs" />
+                          </div>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPendingDelete({
+                            id: rec.id,
+                            type: activeTab === 'audio' ? undefined : activeTab,
+                            label:
+                              rec.sound || rec.storyTitle || `${group.label} ${clock}`,
+                          })
+                        }
+                        aria-label={`Delete record ${rec.sound || rec.storyTitle || ''}`}
+                        className="w-11 h-11 rounded-control text-muted hover:text-danger hover:bg-danger/10 flex items-center justify-center transition self-end sm:self-center shrink-0 cursor-pointer"
+                      >
+                        <Trash2 size={18} strokeWidth={1.75} />
+                      </button>
+                    </Card>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      <Modal
+        open={Boolean(pendingDelete)}
+        onClose={() => setPendingDelete(null)}
+        title="Delete this record?"
+        footer={
+          <div className="flex justify-end gap-2.5">
+            <Button variant="secondary" onClick={() => setPendingDelete(null)}>
+              Cancel
+            </Button>
+            <Button variant="dangerSolid" onClick={confirmDelete}>
+              Delete
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-[15px] text-muted">
+          This removes the saved session permanently from your history.
+        </p>
+      </Modal>
+    </div>
+  );
 };
 
 RecordsView.propTypes = {
@@ -311,7 +267,7 @@ RecordsView.propTypes = {
     varnmala: PropTypes.array,
     stories: PropTypes.array,
   }),
-  deleteRecord: PropTypes.func, // Changed to not required, as we now have a default
+  deleteRecord: PropTypes.func,
 };
 
 export default RecordsView;

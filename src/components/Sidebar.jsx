@@ -1,137 +1,137 @@
-import React, { useState, memo, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { memo } from 'react';
+import {
+  House,
+  CalendarDays,
+  AudioLines,
+  BookOpen,
+  Feather,
+  Wind,
+  Repeat,
+  Video,
+  Disc,
+  BarChart3,
+  GraduationCap,
+  Flame,
+  MessageCircle,
+} from 'lucide-react';
 
-const ESSENTIAL_KEYS = ['home', 'program', 'varnmala', 'stories'];
+const MAIN_NAV = [
+  { key: 'home', label: 'Home', icon: House },
+  { key: 'program', label: 'Program', icon: CalendarDays },
+  { key: 'varnmala', label: 'Varnmala', icon: AudioLines },
+  { key: 'stories', label: 'Stories', icon: BookOpen },
+];
 
-const Sidebar = ({ currentView, setCurrentView, navItems }) => {
-  const mainNavItems = navItems.filter(item => ESSENTIAL_KEYS.includes(item.key));
-  const secondaryNavItems = navItems.filter(item => !ESSENTIAL_KEYS.includes(item.key));
+const PRACTICE_NAV = [
+  { key: 'easy-onset', label: 'Easy Onset', icon: Feather },
+  { key: 'breathing', label: 'Breathing', icon: Wind },
+  { key: 'twisters', label: 'Twisters', icon: Repeat },
+  { key: 'mirror', label: 'Mirror', icon: Video },
+];
 
-  const isSecondaryActive = secondaryNavItems.some(item => item.key === currentView);
-  const [isMoreOpen, setIsMoreOpen] = useState(isSecondaryActive);
+const YOU_NAV = [
+  { key: 'records', label: 'Records', icon: Disc },
+  { key: 'history', label: 'Analytics', icon: BarChart3 },
+  { key: 'learn', label: 'Learn', icon: GraduationCap },
+];
 
-  useEffect(() => {
-    if (isSecondaryActive) {
-      setIsMoreOpen(true);
-    }
-  }, [isSecondaryActive]);
+const SidebarItem = memo(({ item, isActive, onClick }) => {
+  const Icon = item.icon;
+  return (
+    <button
+      type="button"
+      onClick={() => onClick(item.key)}
+      aria-current={isActive ? 'page' : undefined}
+      className={`w-full flex items-center gap-3 px-3.5 min-h-11 rounded-control text-[15px] font-medium transition-colors cursor-pointer ${
+        isActive
+          ? 'bg-primary-soft text-primary-text font-semibold'
+          : 'text-muted hover:bg-surface-soft hover:text-text'
+      }`}
+    >
+      <Icon size={20} strokeWidth={1.75} className="shrink-0" />
+      <span className="truncate">{item.label}</span>
+    </button>
+  );
+});
+
+SidebarItem.displayName = 'SidebarItem';
+
+const Sidebar = ({ currentView, setCurrentView, streak = 0 }) => {
+  const isViewActive = (key) => {
+    if (key === 'program' && currentView.startsWith('program')) return true;
+    return currentView === key;
+  };
 
   return (
-    <aside className="hidden lg:flex flex-col w-64 bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl border-r border-slate-200/80 dark:border-slate-800/80 h-screen sticky top-0 overflow-y-auto z-40">
-      <div className="p-6">
-        {/* Brand Logo */}
-        <div className="flex items-center gap-3 mb-8">
-          <div className="w-10 h-10 bg-gradient-to-br from-sky-400 to-blue-600 rounded-xl flex items-center justify-center shadow-lg shrink-0">
-            <i className="fas fa-comment-dots text-lg text-white" />
+    <aside
+      aria-label="Primary navigation"
+      className="app-shell-chrome hidden lg:flex flex-col w-[248px] shrink-0 bg-surface border-r border-border h-screen sticky top-0 z-40 transition-opacity duration-300"
+    >
+      <div className="p-5 flex-1 overflow-y-auto space-y-6">
+        {/* Brand */}
+        <button
+          type="button"
+          onClick={() => setCurrentView('home')}
+          className="flex items-center gap-2.5 text-left w-full rounded-control py-1 cursor-pointer"
+        >
+          <div className="w-9 h-9 rounded-tile bg-primary text-white flex items-center justify-center shrink-0">
+            <MessageCircle size={18} strokeWidth={2} />
           </div>
-          <div>
-            <h1 className="text-2xl font-display font-extrabold text-slate-800 dark:text-white tracking-tight">SpeechGood</h1>
-            <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium tracking-wider uppercase block">Therapy</span>
-          </div>
-        </div>
+          <span className="text-[22px] font-bold font-display text-text tracking-normal">
+            SpeechGood
+          </span>
+        </button>
 
-        {/* Essential Main Navigation */}
-        <div className="mb-4">
-          <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest px-3 mb-2">Main</p>
-          <nav className="space-y-0.5">
-            {mainNavItems.map((item) => {
-              const isActive = currentView === item.key;
-              return (
-                <button
-                  key={item.key}
-                  onClick={() => setCurrentView(item.key)}
-                  className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-xl font-display font-bold transition-all duration-200 relative group overflow-hidden ${
-                    isActive
-                      ? 'bg-sky-50 dark:bg-sky-900/20 text-sky-600 dark:text-sky-400'
-                      : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-200'
-                  }`}
-                >
-                  {isActive && (
-                    <motion.div
-                      layoutId="sidebar-active-indicator"
-                      className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-sky-500 dark:bg-sky-400 rounded-r-full"
-                    />
-                  )}
-                  
-                  <div className={`w-6 flex items-center justify-center text-[17px] transition-transform duration-300 group-hover:scale-110 ${
-                    isActive ? 'text-sky-500 dark:text-sky-400' : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-500 dark:group-hover:text-slate-300'
-                  }`}>
-                    <i className={item.icon}></i>
-                  </div>
-                  <span className="text-[13px] tracking-wide">{item.label}</span>
-                </button>
-              );
-            })}
+        {/* Main */}
+        <nav aria-label="Main sections" className="space-y-1">
+          {MAIN_NAV.map((item) => (
+            <SidebarItem
+              key={item.key}
+              item={item}
+              isActive={isViewActive(item.key)}
+              onClick={setCurrentView}
+            />
+          ))}
+        </nav>
+
+        {/* Practice */}
+        <div className="space-y-1.5">
+          <p className="px-3.5 text-[13px] font-medium text-muted">Practice</p>
+          <nav aria-label="Practice tools" className="space-y-1">
+            {PRACTICE_NAV.map((item) => (
+              <SidebarItem
+                key={item.key}
+                item={item}
+                isActive={isViewActive(item.key)}
+                onClick={setCurrentView}
+              />
+            ))}
           </nav>
         </div>
 
-        {/* Collapsible More / Hamburger Section */}
-        <div className="pt-2 border-t border-slate-100 dark:border-slate-800/60">
-          <button
-            onClick={() => setIsMoreOpen(!isMoreOpen)}
-            className={`w-full flex items-center justify-between px-4 py-2.5 rounded-xl font-display font-bold text-xs uppercase tracking-wider transition-all duration-200 ${
-              isSecondaryActive 
-                ? 'text-sky-600 dark:text-sky-400 bg-sky-50/50 dark:bg-sky-900/10' 
-                : 'text-slate-400 dark:text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800/40 hover:text-slate-600 dark:hover:text-slate-300'
-            }`}
-          >
-            <div className="flex items-center gap-3">
-              <i className="fas fa-bars text-sm text-slate-400 dark:text-slate-500" />
-              <span>More Features</span>
-            </div>
-            <i className={`fas fa-chevron-${isMoreOpen ? 'up' : 'down'} text-[10px] transition-transform duration-200`} />
-          </button>
-
-          <AnimatePresence>
-            {isMoreOpen && (
-              <motion.nav
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                exit={{ opacity: 0, height: 0 }}
-                transition={{ duration: 0.2 }}
-                className="overflow-hidden space-y-0.5 mt-1 pl-2"
-              >
-                {secondaryNavItems.map((item) => {
-                  const isActive = currentView === item.key;
-                  return (
-                    <button
-                      key={item.key}
-                      onClick={() => setCurrentView(item.key)}
-                      className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl font-display font-semibold transition-all duration-200 relative group ${
-                        isActive
-                          ? 'bg-sky-50 dark:bg-sky-900/20 text-sky-600 dark:text-sky-400'
-                          : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/50 hover:text-slate-700 dark:hover:text-slate-200'
-                      }`}
-                    >
-                      {isActive && (
-                        <motion.div
-                          layoutId="sidebar-active-indicator"
-                          className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-sky-500 dark:bg-sky-400 rounded-r-full"
-                        />
-                      )}
-                      
-                      <div className={`w-5 flex items-center justify-center text-[15px] ${
-                        isActive ? 'text-sky-500 dark:text-sky-400' : 'text-slate-400 dark:text-slate-500'
-                      }`}>
-                        <i className={item.icon}></i>
-                      </div>
-                      <span className="text-[12.5px] tracking-wide">{item.label}</span>
-                    </button>
-                  );
-                })}
-              </motion.nav>
-            )}
-          </AnimatePresence>
+        {/* You */}
+        <div className="space-y-1.5">
+          <p className="px-3.5 text-[13px] font-medium text-muted">You</p>
+          <nav aria-label="Personal tools" className="space-y-1">
+            {YOU_NAV.map((item) => (
+              <SidebarItem
+                key={item.key}
+                item={item}
+                isActive={isViewActive(item.key)}
+                onClick={setCurrentView}
+              />
+            ))}
+          </nav>
         </div>
       </div>
 
-      <div className="mt-auto p-4 border-t border-slate-100 dark:border-slate-800/80">
-        <div className="bg-slate-100/80 dark:bg-slate-800/40 backdrop-blur-md rounded-2xl p-3.5 border border-slate-200/80 dark:border-slate-800">
-          <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-1">Status</p>
-          <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">Ready to Practice</span>
-          </div>
+      {/* Bottom Streak Badge */}
+      <div className="p-4 border-t border-border">
+        <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-tile bg-surface-soft">
+          <Flame size={18} strokeWidth={2} className="text-reward shrink-0" />
+          <span className="text-[14px] font-semibold text-text tabular-nums">
+            {streak} {streak === 1 ? 'day' : 'days'}
+          </span>
         </div>
       </div>
     </aside>

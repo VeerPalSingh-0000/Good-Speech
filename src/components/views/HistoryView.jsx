@@ -1,532 +1,344 @@
-// src/features/hindi/components/views/HistoryView.jsx
+// src/components/views/HistoryView.jsx
 
-import React, { useState, useMemo, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import {
-  formatTime,
-  formatSafeDate,
-  calculateQuality,
-} from "../../utilities/helpers";
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { Clock, Layers, Trophy } from 'lucide-react';
+import { formatTime } from '../../utilities/helpers';
 import ShareProgress from '../ui/ShareProgress';
+import Tabs from '../ui/Tabs';
+import Card from '../ui/Card';
+import StatCard from '../StatCard';
+import EmptyState from '../ui/EmptyState';
 
-// SAFE RECHARTS PULLER - Prevents app crash if library is still installing (Slow npm)
 const SafeRecharts = () => {
   const [Recharts, setRecharts] = useState(null);
   const [error, setError] = useState(false);
 
   useEffect(() => {
-    import("recharts")
+    import('recharts')
       .then((mod) => setRecharts(mod))
-      .catch((err) => {
-        console.warn("Recharts not installed yet or slow network.");
-        setError(true);
-      });
+      .catch(() => setError(true));
   }, []);
 
   return { Recharts, error };
 };
 
-const HistoryView = ({ records }) => {
+const toDateObj = (ts) => {
+  if (!ts) return null;
+  const d = ts?.seconds ? new Date(ts.seconds * 1000) : new Date(ts);
+  return isNaN(d.getTime()) ? null : d;
+};
+
+const HistoryView = ({ records = { sounds: [], varnmala: [], stories: [] } }) => {
   const { Recharts, error: rechartsError } = SafeRecharts();
-  const [openSection, setOpenSection] = useState("sounds");
-  const reportRef = React.useRef(null);
+  const [range, setRange] = useState('7d'); // '7d' | '30d' | 'all'
+  const shareCardRef = useRef(null);
+
+  const allRecords = useMemo(
+    () => [
+      ...(records?.sounds || []),
+      ...(records?.varnmala || []),
+      ...(records?.stories || []),
+    ],
+    [records]
+  );
+
+  const filteredRecords = useMemo(() => {
+    if (range === 'all') return allRecords;
+    const days = range === '7d' ? 7 : 30;
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - days);
+    cutoff.setHours(0, 0, 0, 0);
+    return allRecords.filter((r) => {
+      const d = toDateObj(r.timestamp);
+      return d && d >= cutoff;
+    });
+  }, [allRecords, range]);
 
   const stats = useMemo(() => {
-    const allRecords = [
-      ...(records.sounds || []),
-      ...(records.varnmala || []),
-      ...(records.stories || []),
-    ];
-    const totalSessions = allRecords.length;
-    const totalTime = allRecords.reduce((sum, r) => sum + (r.time || 0), 0);
-    const bestSound =
-      records.sounds && records.sounds.length > 0
+    const totalSessions = filteredRecords.length;
+    const totalDeci = filteredRecords.reduce((sum, r) => sum + (r.time || 0), 0);
+    const totalMinutes = Math.round(totalDeci / 600);
+    const hours = Math.floor(totalMinutes / 60);
+    const mins = totalMinutes % 60;
+    const formattedTotal = hours > 0 ? `${hours}h ${mins}m` : `${totalMinutes}m`;
+
+    const soundBest =
+      (records?.sounds || []).length > 0
         ? Math.max(...records.sounds.map((r) => r.time || 0))
         : 0;
 
     return {
       totalSessions,
-      totalTime: formatTime(totalTime),
-      bestSound: formatTime(bestSound),
+      totalTime: formattedTotal,
+      bestSound: formatTime(soundBest),
     };
-  }, [records]);
+  }, [filteredRecords, records?.sounds]);
 
-  // THIS ENTIRE BLOCK IS THE CORRECTED LOGIC
-  const { soundRecordsByDate, sortedDates } = useMemo(() => {
-    const groupedByStandardDate = {};
-    (records.sounds || []).forEach((rec) => {
-      try {
-        const date = rec.timestamp?.seconds
-          ? new Date(rec.timestamp.seconds * 1000)
-          : new Date(rec.timestamp);
-        if (isNaN(date.getTime())) return;
-
-        const dateKey = date.toDateString(); // Use a standard, parsable format e.g., "Mon Jul 28 2025"
-        if (!groupedByStandardDate[dateKey]) {
-          groupedByStandardDate[dateKey] = [];
-        }
-        groupedByStandardDate[dateKey].push(rec);
-      } catch (e) {
-        /* Ignore records with invalid timestamps */
-      }
+  const { chartData, trendStats, heatmapWeeks } = useMemo(() => {
+    const secondsByDate = {};
+    allRecords.forEach((r) => {
+      const d = toDateObj(r.timestamp);
+      if (!d) return;
+      const key = d.toDateString();
+      secondsByDate[key] = (secondsByDate[key] || 0) + Math.round((r.time || 0) / 10);
     });
 
-    const finalPivotedData = {};
-    for (const dateKey in groupedByStandardDate) {
-      // Sort records for the day by timestamp, oldest first
-      const dayRecords = groupedByStandardDate[dateKey].sort(
-        (a, b) =>
-          (a.timestamp?.seconds || a.timestamp) -
-          (b.timestamp?.seconds || b.timestamp)
-      );
-
-      const displayDate = formatSafeDate(dayRecords[0].timestamp); // Get the pretty formatted date
-      finalPivotedData[displayDate] = {};
-      let sessionCounter = 1;
-      const soundsInCurrentSession = new Set();
-
-      dayRecords.forEach((rec) => {
-        // If we've already seen this sound in this round, it must be a new session
-        if (soundsInCurrentSession.has(rec.sound)) {
-          sessionCounter++;
-          soundsInCurrentSession.clear();
-        }
-
-        if (!finalPivotedData[displayDate][sessionCounter]) {
-          finalPivotedData[displayDate][sessionCounter] = {};
-        }
-
-        finalPivotedData[displayDate][sessionCounter][rec.sound] = rec;
-        soundsInCurrentSession.add(rec.sound);
+    const chartDays = range === '30d' ? 30 : 7;
+    const chartList = [];
+    for (let i = chartDays - 1; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const key = d.toDateString();
+      chartList.push({
+        name:
+          chartDays <= 7
+            ? d.toLocaleDateString('en-US', { weekday: 'short' })
+            : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+        practiceTime: secondsByDate[key] || 0,
       });
     }
 
-    // Create a map from the pretty display date to the original timestamp for reliable sorting
-    const dateSortMap = {};
-    Object.keys(groupedByStandardDate).forEach((dateKey) => {
-      const displayDate = formatSafeDate(
-        groupedByStandardDate[dateKey][0].timestamp
-      );
-      dateSortMap[displayDate] = new Date(dateKey).getTime();
-    });
-
-    const sortedDisplayDates = Object.keys(finalPivotedData).sort(
-      (a, b) => dateSortMap[b] - dateSortMap[a]
-    );
-
-    return {
-      soundRecordsByDate: finalPivotedData,
-      sortedDates: sortedDisplayDates,
-    };
-  }, [records.sounds]);
-
-  // --- ANALYTICS DATA GENERATION ---
-  const { chartData, trendStats } = useMemo(() => {
-    // Generate an array of the last 7 days
-    const last7Days = [];
+    // Weekly comparison (last 7d vs previous 7d)
+    let thisWeek = 0;
     for (let i = 6; i >= 0; i--) {
       const d = new Date();
       d.setDate(d.getDate() - i);
-      last7Days.push(d.toDateString());
+      thisWeek += secondsByDate[d.toDateString()] || 0;
     }
-    
-    // Generate an array of the 7 days before that (Last Week)
-    const prev7Days = [];
+    let lastWeek = 0;
     for (let i = 13; i >= 7; i--) {
       const d = new Date();
       d.setDate(d.getDate() - i);
-      prev7Days.push(d.toDateString());
+      lastWeek += secondsByDate[d.toDateString()] || 0;
     }
 
-    const getAllTimeForDate = (dateString) => {
-      const isMatch = (r) => new Date(r.timestamp?.seconds ? r.timestamp.seconds * 1000 : r.timestamp).toDateString() === dateString;
-      const tSounds = (records.sounds || []).filter(isMatch).reduce((acc, r) => acc + (r.time || 0), 0);
-      const tVarnmala = (records.varnmala || []).filter(isMatch).reduce((acc, r) => acc + (r.time || 0), 0);
-      const tStories = (records.stories || []).filter(isMatch).reduce((acc, r) => acc + (r.time || 0), 0);
-      return Math.round((tSounds + tVarnmala + tStories) / 10); // Convert deciseconds to seconds for charts
-    };
-
-    let thisWeekTotal = 0;
-    const finalChartData = last7Days.map(dateStr => {
-      const seconds = getAllTimeForDate(dateStr);
-      thisWeekTotal += seconds;
-      const d = new Date(dateStr);
-      return {
-        name: d.toLocaleDateString("en-US", { weekday: 'short' }),
-        practiceTime: seconds,
-        fullDate: dateStr
-      };
-    });
-
-    let lastWeekTotal = 0;
-    prev7Days.forEach(dateStr => {
-      lastWeekTotal += getAllTimeForDate(dateStr);
-    });
-
     let percentageChange = 0;
-    if (lastWeekTotal === 0 && thisWeekTotal > 0) percentageChange = 100;
-    else if (lastWeekTotal > 0) {
-      percentageChange = Math.round(((thisWeekTotal - lastWeekTotal) / lastWeekTotal) * 100);
+    if (lastWeek === 0 && thisWeek > 0) percentageChange = 100;
+    else if (lastWeek > 0) {
+      percentageChange = Math.round(((thisWeek - lastWeek) / lastWeek) * 100);
+    }
+
+    // 12-week heatmap (12 columns x 7 days = 84 days ending today)
+    const weeks = [];
+    const totalDays = 84;
+    for (let w = 0; w < 12; w++) {
+      const col = [];
+      for (let dayIdx = 0; dayIdx < 7; dayIdx++) {
+        const offset = totalDays - 1 - (w * 7 + dayIdx);
+        const d = new Date();
+        d.setDate(d.getDate() - offset);
+        const sec = secondsByDate[d.toDateString()] || 0;
+        col.push({
+          date: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+          seconds: sec,
+        });
+      }
+      weeks.push(col);
     }
 
     return {
-      chartData: finalChartData,
+      chartData: chartList,
       trendStats: {
-        thisWeek: thisWeekTotal,
-        lastWeek: lastWeekTotal,
+        thisWeek,
+        lastWeek,
         percentageChange,
-        isPositive: percentageChange >= 0
-      }
+        isHigher: percentageChange >= 0,
+      },
+      heatmapWeeks: weeks,
     };
-  }, [records]);
+  }, [allRecords, range]);
 
-  const SectionHeader = ({ title, recordCount, sectionKey, icon }) => (
-    <div
-      className="p-6 rounded-2xl cursor-pointer transition-all duration-300 border-2 bg-slate-100/50 dark:bg-slate-800/50 backdrop-blur-xl shadow-lg hover:shadow-xl"
-      onClick={() =>
-        setOpenSection(openSection === sectionKey ? null : sectionKey)
-      }
-    >
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-full bg-gradient-to-r from-blue-500 to-purple-600 flex items-center justify-center">
-            <i className={`${icon} text-white text-xl`}></i>
-          </div>
-          <div>
-            <h3 className="text-2xl font-bold text-slate-800 dark:text-slate-200">
-              {title}
-            </h3>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-              {recordCount} total records
-            </p>
-          </div>
-        </div>
-        <i
-          className={`fas fa-chevron-down text-2xl text-slate-500 transform transition-transform duration-300 ${
-            openSection === sectionKey ? "rotate-180" : ""
-          }`}
-        ></i>
-      </div>
-    </div>
-  );
+  const getHeatClass = (seconds) => {
+    if (seconds === 0) return 'bg-surface-soft';
+    if (seconds < 60) return 'bg-primary-soft';
+    if (seconds < 300) return 'bg-primary/60';
+    return 'bg-primary';
+  };
 
   return (
-    <div className="space-y-8" ref={reportRef}>
-      <div className="flex flex-col md:flex-row justify-between items-center bg-white dark:bg-slate-800 p-6 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-700">
-        <div className="text-center md:text-left mb-6 md:mb-0">
-          <h2 className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-            Practice History
-          </h2>
-          <p className="text-slate-500 mt-2">
-            Here is a detailed breakdown of all your sessions.
-          </p>
-        </div>
+    <div className="max-w-[1120px] mx-auto space-y-6">
+      {/* Header Row */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-           <ShareProgress targetRef={reportRef} title="My Lifetime Overview" />
+          <h1 className="text-[26px] lg:text-[34px] font-bold font-display text-text leading-[1.25]">
+            Your progress
+          </h1>
+          <p className="text-[14px] text-muted">
+            Steady practice over time builds confidence.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <Tabs
+            value={range}
+            onChange={setRange}
+            ariaLabel="Time range"
+            items={[
+              { value: '7d', label: '7d' },
+              { value: '30d', label: '30d' },
+              { value: 'all', label: 'All' },
+            ]}
+          />
+          <ShareProgress targetRef={shareCardRef} title="SpeechGood Progress" />
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="p-6 bg-white dark:bg-slate-800 rounded-2xl shadow-lg border border-slate-200 dark:border-slate-700">
-          <h4 className="font-bold text-lg">Total Sessions</h4>
-          <p className="text-3xl font-bold text-blue-500">
-            {stats.totalSessions}
-          </p>
+      {/* Dedicated Exportable Area (excludes the Share button) */}
+      <div ref={shareCardRef} className="space-y-6 p-1">
+        {/* 3 KPI StatCards */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <StatCard
+            title="Sessions"
+            value={stats.totalSessions}
+            icon={<Layers size={20} strokeWidth={1.75} />}
+            tone="primary"
+          />
+          <StatCard
+            title="Practiced"
+            value={stats.totalTime}
+            icon={<Clock size={20} strokeWidth={1.75} />}
+            tone="success"
+          />
+          <StatCard
+            title="Best sound"
+            value={stats.bestSound}
+            icon={<Trophy size={20} strokeWidth={1.75} />}
+            tone="reward"
+          />
         </div>
-        <div className="p-6 bg-white dark:bg-slate-800 rounded-2xl shadow-lg border border-slate-200 dark:border-slate-700">
-          <h4 className="font-bold text-lg">Total Time</h4>
-          <p className="text-3xl font-bold font-mono text-green-500">
-            {stats.totalTime}
-          </p>
-        </div>
-        <div className="p-6 bg-white dark:bg-slate-800 rounded-2xl shadow-lg border border-slate-200 dark:border-slate-700">
-          <h4 className="font-bold text-lg">Best Sound Time</h4>
-          <p className="text-3xl font-bold font-mono text-purple-500">
-            {stats.bestSound}
-          </p>
-        </div>
-      </div>
 
-      {/* --- NEW ANALYTICS SECTION --- */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 p-6 bg-white dark:bg-slate-800 rounded-2xl shadow-lg border border-slate-200 dark:border-slate-700">
-          <h3 className="text-xl font-bold text-slate-800 dark:text-slate-200 mb-6 flex items-center gap-2">
-            <i className="fas fa-chart-line text-blue-500"></i> Practice Trends (Last 7 Days)
-          </h3>
-          <div className="h-64 w-full flex items-center justify-center">
-            {Recharts ? (
-              <Recharts.ResponsiveContainer width="100%" height="100%">
-                <Recharts.AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                  <defs>
-                    <linearGradient id="colorTime" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.8}/>
-                      <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0}/>
-                    </linearGradient>
-                  </defs>
-                  <Recharts.CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#334155" opacity={0.2} />
-                  <Recharts.XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: '#64748b', fontSize: 12}} dy={10} />
-                  <Recharts.YAxis axisLine={false} tickLine={false} tick={{fill: '#64748b', fontSize: 12}} />
-                  <Recharts.Tooltip 
-                    contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)' }}
-                    formatter={(value) => [`${value}s`, 'Practice Time']}
-                    labelStyle={{ color: '#0f172a', fontWeight: 'bold' }}
-                  />
-                  <Recharts.Area type="monotone" dataKey="practiceTime" stroke="#8b5cf6" strokeWidth={3} fillOpacity={1} fill="url(#colorTime)" animationDuration={1500} />
-                </Recharts.AreaChart>
-              </Recharts.ResponsiveContainer>
-            ) : rechartsError ? (
-                <div className="text-center p-8 bg-slate-50 dark:bg-slate-700/30 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700">
-                    <p className="text-slate-500 mb-2">Charts are being prepared...</p>
-                    <p className="text-xs text-slate-400">Please Wait or Run 'npm install recharts' in terminal.</p>
+        {allRecords.length === 0 ? (
+          <EmptyState
+            mood="happy"
+            message="No practice saved yet. Start with one sound."
+            actionLabel="Start practicing"
+            actionTo="/varnmala"
+          />
+        ) : (
+          <>
+            {/* 2/3 Chart + 1/3 Weekly Comparison */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+              <Card className="lg:col-span-2 space-y-4">
+                <h2 className="text-[18px] font-semibold font-display text-text">
+                  Practice trend
+                </h2>
+                <div className="h-64 w-full flex items-center justify-center">
+                  {Recharts ? (
+                    <Recharts.ResponsiveContainer width="100%" height="100%">
+                      <Recharts.AreaChart data={chartData} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+                        <defs>
+                          <linearGradient id="irisTrendFill" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="var(--primary)" stopOpacity={0.18} />
+                            <stop offset="95%" stopColor="var(--primary)" stopOpacity={0} />
+                          </linearGradient>
+                        </defs>
+                        <Recharts.CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
+                        <Recharts.XAxis
+                          dataKey="name"
+                          axisLine={false}
+                          tickLine={false}
+                          tick={{ fill: 'var(--muted)', fontSize: 12 }}
+                        />
+                        <Recharts.YAxis
+                          axisLine={false}
+                          tickLine={false}
+                          tick={{ fill: 'var(--muted)', fontSize: 12 }}
+                        />
+                        <Recharts.Tooltip
+                          contentStyle={{
+                            background: 'var(--surface)',
+                            border: '1px solid var(--border)',
+                            borderRadius: '14px',
+                            color: 'var(--text)',
+                          }}
+                          formatter={(value) => [`${value}s`, 'Practice time']}
+                        />
+                        <Recharts.Area
+                          type="monotone"
+                          dataKey="practiceTime"
+                          stroke="var(--primary)"
+                          strokeWidth={2.5}
+                          fillOpacity={1}
+                          fill="url(#irisTrendFill)"
+                        />
+                      </Recharts.AreaChart>
+                    </Recharts.ResponsiveContainer>
+                  ) : rechartsError ? (
+                    <p className="text-[14px] text-muted">Chart unavailable.</p>
+                  ) : (
+                    <p className="text-[14px] text-muted">Loading chart...</p>
+                  )}
                 </div>
-            ) : (
-                <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
-            )}
-          </div>
-        </div>
+              </Card>
 
-        {/* COMPARISON CARD */}
-        <div className="p-6 bg-gradient-to-br from-slate-800 to-slate-900 rounded-2xl shadow-xl flex flex-col justify-between text-white relative overflow-hidden">
-          <div className="absolute top-0 right-0 p-4 opacity-10">
-            <i className="fas fa-chart-pie text-9xl"></i>
-          </div>
-          <div className="relative z-10">
-            <h3 className="text-lg font-bold text-slate-300 mb-2">Weekly Comparison</h3>
-            <p className="text-sm text-slate-400 mb-6">This week vs Last week</p>
-            
-            <div className="space-y-6">
-              <div>
-                <p className="text-slate-400 text-sm mb-1">This Week</p>
-                <p className="text-3xl font-bold font-mono text-blue-400">{trendStats.thisWeek}s</p>
-              </div>
-              <div>
-                <p className="text-slate-400 text-sm mb-1">Last Week</p>
-                <p className="text-xl font-bold font-mono text-slate-300">{trendStats.lastWeek}s</p>
-              </div>
-            </div>
-          </div>
-
-          <div className={`relative z-10 mt-6 p-4 rounded-xl flex items-center gap-3 ${trendStats.isPositive ? 'bg-emerald-500/20 border border-emerald-500/30' : 'bg-rose-500/20 border border-rose-500/30'}`}>
-            <div className={`w-10 h-10 rounded-full flex items-center justify-center ${trendStats.isPositive ? 'bg-emerald-500 text-white' : 'bg-rose-500 text-white'}`}>
-              <i className={`fas ${trendStats.isPositive ? 'fa-arrow-up' : 'fa-arrow-down'}`}></i>
-            </div>
-            <div>
-              <p className={`font-bold ${trendStats.isPositive ? 'text-emerald-400' : 'text-rose-400'}`}>
-                {Math.abs(trendStats.percentageChange)}% {trendStats.isPositive ? 'Increase' : 'Decrease'}
-              </p>
-              <p className="text-xs text-slate-300">in practice time</p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Sound Records Section */}
-      <div className="space-y-4">
-        <SectionHeader
-          title="Sound Practice Records"
-          recordCount={records.sounds?.length || 0}
-          sectionKey="sounds"
-          icon="fas fa-microphone"
-        />
-        <AnimatePresence>
-          {openSection === "sounds" && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              className="overflow-hidden"
-            >
-              <div className="p-4 bg-white dark:bg-slate-800 rounded-2xl shadow-inner space-y-6">
-                {sortedDates.map((date) => (
-                  <div key={date}>
-                    <h4 className="font-bold text-lg mb-2 pl-2">{date}</h4>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left">
-                        <thead>
-                          <tr className="bg-slate-100 dark:bg-slate-700">
-                            <th className="p-4 rounded-tl-lg">S.No.</th>
-                            <th className="p-4">Practiced Sounds</th>
-                            <th className="p-4 rounded-tr-lg text-center">
-                              Status
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
-                          {Object.keys(soundRecordsByDate[date]).map(
-                            (session) => {
-                              const sessionData =
-                                soundRecordsByDate[date][session];
-                              const hasNewBest = Object.values(
-                                sessionData
-                              ).some((rec) => rec.isNewBest);
-                              return (
-                                <tr key={session}>
-                                  <td className="p-4 font-bold">{session}</td>
-                                  <td className="p-4">
-                                    <div className="flex flex-wrap gap-2">
-                                      {Object.keys(sessionData).map(sound => (
-                                          <div key={sound} className="bg-slate-100 dark:bg-slate-900 px-3 py-1.5 rounded-lg text-sm border border-slate-200 dark:border-slate-700 font-mono shadow-sm">
-                                            <span className="font-bold text-blue-500 dark:text-blue-400 mr-2">{sound}</span>
-                                            <span className={sessionData[sound].isNewBest ? "text-yellow-500 font-bold" : "text-slate-600 dark:text-slate-300"}>
-                                              {formatTime(sessionData[sound].time)}
-                                              {sessionData[sound].isNewBest && " 🏆"}
-                                            </span>
-                                          </div>
-                                      ))}
-                                    </div>
-                                  </td>
-                                  <td className="p-4 text-center">
-                                    {hasNewBest ? (
-                                      <span className="px-2 py-1 bg-yellow-100 text-yellow-800 dark:bg-yellow-900/50 dark:text-yellow-300 text-xs font-bold rounded-full">
-                                        New Best!
-                                      </span>
-                                    ) : (
-                                      <span className="text-slate-400">--</span>
-                                    )}
-                                  </td>
-                                </tr>
-                              );
-                            }
-                          )}
-                        </tbody>
-                      </table>
+              <Card className="flex flex-col justify-between space-y-5">
+                <div className="space-y-4">
+                  <h2 className="text-[18px] font-semibold font-display text-text">
+                    This week vs last
+                  </h2>
+                  <div className="space-y-3">
+                    <div>
+                      <p className="text-[13px] text-muted">This week</p>
+                      <p className="text-[28px] font-bold font-display text-text tabular-nums">
+                        {trendStats.thisWeek}s
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[13px] text-muted">Last week</p>
+                      <p className="text-[20px] font-semibold font-display text-muted tabular-nums">
+                        {trendStats.lastWeek}s
+                      </p>
                     </div>
                   </div>
-                ))}
-                {sortedDates.length === 0 && (
-                  <p className="p-8 text-center text-slate-500">
-                    No sound records yet.
-                  </p>
-                )}
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-
-      {/* Varnmala  section */}
-      {/* Varnmala  section */}
-      <div className="space-y-4">
-        <SectionHeader
-          title="Varnmala Practice Records"
-          recordCount={records.varnmala?.length || 0}
-          sectionKey="varnmala"
-          icon="fas fa-list"
-        />
-        {openSection === "varnmala" && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            className="overflow-hidden"
-          >
-            <div className="p-4 bg-white dark:bg-slate-800 rounded-2xl shadow-inner">
-              {/* ✅ FIX: Add this scrolling wrapper div */}
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[500px] text-left">
-                  <thead className="bg-slate-100 dark:bg-slate-700">
-                    <tr>
-                      <th className="p-4 rounded-tl-lg w-16">S.No.</th>
-                      <th className="p-4">Time</th>
-                      <th className="p-4">Quality</th>
-                      <th className="p-4 rounded-tr-lg">Date</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
-                    {(records.varnmala || []).map((rec, i) => (
-                      <tr key={i}>
-                        <td className="p-4 text-slate-500 dark:text-slate-400">
-                          {i + 1}
-                        </td>
-                        <td className="p-4 font-mono">
-                          {formatTime(rec.time)}
-                        </td>
-                        <td className="p-4 font-semibold">
-                          {rec.quality || calculateQuality(rec.time / 10)}
-                        </td>
-                        <td className="p-4 whitespace-nowrap">
-                          {formatSafeDate(rec.timestamp)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              {/* Message for no records */}
-              {(records.varnmala || []).length === 0 && (
-                <div className="text-center py-8 text-slate-500 dark:text-slate-400">
-                  <p>No Varnmala records found.</p>
                 </div>
-              )}
-            </div>
-          </motion.div>
-        )}
-      </div>
-      {/* Stories section */}
-      {/* Stories section */}
-      <div className="space-y-4">
-        <SectionHeader
-          title="Reading Practice Records"
-          recordCount={records.stories?.length || 0}
-          sectionKey="stories"
-          icon="fas fa-book"
-        />
-        {openSection === "stories" && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            className="overflow-hidden"
-          >
-            <div className="p-4 bg-white dark:bg-slate-800 rounded-2xl shadow-inner">
-              {/* ✅ FIX: Add this scrolling wrapper div */}
-              <div className="overflow-x-auto">
-                {(records.stories || []).length > 0 ? (
-                  <table className="w-full min-w-[600px] text-left">
-                    <thead className="bg-slate-100 dark:bg-slate-700">
-                      <tr>
-                        <th className="p-4 rounded-tl-lg w-16">S.No.</th>
-                        <th className="p-4">Story</th>
-                        <th className="p-4">Time</th>
-                        <th className="p-4 rounded-tr-lg">Date</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
-                      {(records.stories || []).map((rec, i) => (
-                        <tr
-                          key={rec.id || i}
-                          className="hover:bg-slate-50 dark:hover:bg-slate-700/50"
-                        >
-                          <td className="p-4 text-slate-500 dark:text-slate-400">
-                            {i + 1}
-                          </td>
-                          <td
-                            className="p-4 font-semibold max-w-xs truncate"
-                            title={rec.storyTitle}
-                          >
-                            {rec.storyTitle || "N/A"}
-                          </td>
-                          <td className="p-4 font-mono">
-                            {formatTime(rec.time)}
-                          </td>
-                          <td className="p-4 whitespace-nowrap">
-                            {formatSafeDate(rec.timestamp)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                ) : (
-                  <div className="text-center py-8 text-slate-500 dark:text-slate-400">
-                    <p>No story records found.</p>
-                    <p className="text-sm mt-1">
-                      Complete a reading session to see your records here.
+
+                <div className="p-3.5 rounded-tile bg-surface-soft">
+                  {trendStats.isHigher ? (
+                    <p className="text-[14px] font-semibold text-success">
+                      +{trendStats.percentageChange}% more practice this week
                     </p>
-                  </div>
-                )}
-              </div>
+                  ) : (
+                    <p className="text-[14px] font-medium text-muted">
+                      {Math.abs(trendStats.percentageChange)}% quieter than last week — every minute counts.
+                    </p>
+                  )}
+                </div>
+              </Card>
             </div>
-          </motion.div>
+
+            {/* 12-Week Activity Heatmap */}
+            <Card className="space-y-4">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <h2 className="text-[18px] font-semibold font-display text-text">
+                  Activity, last 12 weeks
+                </h2>
+                <div className="flex items-center gap-1.5 text-[12px] text-muted">
+                  <span>Less</span>
+                  <span className="w-3 h-3 rounded bg-surface-soft border border-border" />
+                  <span className="w-3 h-3 rounded bg-primary-soft" />
+                  <span className="w-3 h-3 rounded bg-primary/60" />
+                  <span className="w-3 h-3 rounded bg-primary" />
+                  <span>More</span>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto pb-1">
+                <div className="grid grid-cols-12 gap-1.5 min-w-[420px]">
+                  {heatmapWeeks.map((week, wIdx) => (
+                    <div key={wIdx} className="grid grid-rows-7 gap-1.5">
+                      {week.map((day, dIdx) => (
+                        <div
+                          key={dIdx}
+                          title={`${day.date}: ${day.seconds}s`}
+                          className={`h-4 sm:h-5 rounded-[5px] ${getHeatClass(day.seconds)}`}
+                        />
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </Card>
+          </>
         )}
       </div>
     </div>

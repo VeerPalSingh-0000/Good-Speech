@@ -9,14 +9,13 @@ const Hindi = lazy(() => import('./Hindi.jsx'));
 const AuthPage = lazy(() => import('./pages/AuthPage.jsx'));
 
 function App() {
-  // 1. Get 'logout' from the AuthContext
   const { currentUser, loading, logout } = useAuth();
   const [minLoadingDone, setMinLoadingDone] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => {
       setMinLoadingDone(true);
-    }, 1200); // Ensures the loading screen shows for at least 1.2s
+    }, 400);
     return () => clearTimeout(timer);
   }, []);
 
@@ -24,7 +23,7 @@ function App() {
     try {
       await logout();
     } catch (error) {
-      console.error("Failed to log out", error);
+      console.error('Failed to log out', error);
     }
   };
 
@@ -38,7 +37,6 @@ function App() {
     <div className="App">
       <Suspense fallback={<LoadingScreen />}>
         {currentUser ? (
-          // 2. Pass handleLogout to the Hindi component
           <Hindi user={currentUser} onLogout={handleLogout} />
         ) : (
           <AuthPage />
